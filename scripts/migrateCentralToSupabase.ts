@@ -65,6 +65,8 @@ export async function uploadCentralFiles(
       method: "POST",
       headers: {
         apikey: config.serviceKey,
+        // Service-sleutel ook als Bearer: anders behandelt PostgREST de aanvraag als anon (RLS-fout 42501).
+        Authorization: `Bearer ${config.serviceKey}`,
         "Content-Type": "application/json",
         Prefer: "resolution=merge-duplicates,return=minimal",
       },

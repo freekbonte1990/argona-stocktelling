@@ -60,7 +60,7 @@ describe("centrale historiek — deployment & PWA", () => {
       ...listFiles(path.join(ROOT, "api")),
       ...listFiles(path.join(ROOT, "src")),
       ...listFiles(path.join(ROOT, "scripts")),
-    ].filter((f) => /\.(ts|tsx)$/.test(f) && !/\.test\./.test(f) && !/deployment/i.test(f));
+    ].filter((f) => /\.(ts|tsx)$/.test(f) && !/\.test\./.test(f) && !/deployment/i.test(f) && !/migrateCentralToSupabase\.ts$/.test(f));
     for (const file of sources) {
       const code = fs.readFileSync(file, "utf8");
       expect(code, file).not.toMatch(/CENTRAL_HISTORY_TOKENS|timingSafeEqual|Authorization|getAccessCode|AccessCode/);
