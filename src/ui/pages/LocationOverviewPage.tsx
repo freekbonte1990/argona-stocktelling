@@ -48,6 +48,18 @@ export function LocationOverviewPage({
   const officeArticles = useArticles(session?.officeId) ?? [];
   const assignments = useAssignments(session?.officeId) ?? [];
 
+  // Elk artikel heeft één vaste locatie: een rek toont enkel het aantal artikels
+  // dat er echt hoort, niet het totaal van de hele telling.
+  const assignedCountByLocationId = useMemo(() => {
+    const inScope = new Set(session?.articleIds ?? []);
+    const map = new Map<string, number>();
+    for (const a of assignments) {
+      if (!a.active || !inScope.has(a.articleId)) continue;
+      map.set(a.locationId, (map.get(a.locationId) ?? 0) + 1);
+    }
+    return map;
+  }, [assignments, session]);
+
   const progress = useMemo(() => {
     if (!session || !office) return null;
     return computeSessionProgress(session.articleIds, office.locations, entries ?? []);
@@ -97,17 +109,13 @@ export function LocationOverviewPage({
           const counted = locationProgress?.countedEntries ?? 0;
           const rawTotal = locationProgress?.totalEntries ?? 0;
           /**
-           * v0.3-hotfix: een locatie die nog nooit geteld is ("leermodus",
-           * spec v0.2.1 §1/§8) heeft nog geen enkele CountEntry, dus
-           * `rawTotal` is dan altijd 0 — dat oogt als "hier valt niets te
-           * tellen", terwijl het openen van zo'n locatie wél de volledige
-           * sessiescope laat browsen (CountingPage.tsx: isLearningMode ->
-           * defaultPool = scopeArticles). Toon voor dat geval daarom de
-           * sessiebrede totaaltelling als richtgetal i.p.v. een kale 0 —
-           * zodra er één keer geteld is, wordt `rawTotal` vanzelf een
-           * echte, locatie-specifieke teller en verdwijnt dit richtgetal.
+           * Totaal = geteld/verwacht op dit rek. Zonder entries tonen we het aantal
+           * artikels dat aan dit rek is toegewezen; zonder die ook "Nog geen
+           * artikels" (het rek blijft openbaar voor zoeken en tellen: de eerste
+           * telling van een artikel legt zijn vaste locatie vast).
            */
-          const total = rawTotal > 0 ? rawTotal : progress.totalUniqueArticles;
+          const assignedHere = assignedCountByLocationId.get(location.id) ?? 0;
+          const total: number | null = rawTotal > 0 ? rawTotal : assignedHere > 0 ? assignedHere : null;
           const explicitStatus = statusByLocationId.get(location.id);
           const statusKey =
             explicitStatus === "COMPLETED" ? "COMPLETED" : counted > 0 ? "IN_PROGRESS" : "NOT_STARTED";
