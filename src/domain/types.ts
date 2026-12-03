@@ -259,6 +259,15 @@ export interface CountSession {
   completedAt: string | null;
   sourceFileName: string;
   sourceBaseDate: string | null;
+  /**
+   * Door de gebruiker gekozen naam van de telling (bv. "Stocktelling eind
+   * november"), bij het starten ingevuld. BEWUST optioneel: tellingen van
+   * vóór deze functie en uit de centrale historiek herbouwde sessies kennen
+   * hem niet — de UI toont dan type + periode. Zie `domain/sessionName.ts`.
+   */
+  name?: string;
+  /** Naam van de teller (één per telling), bij het starten ingevuld. Optioneel, zie `name`. */
+  counterName?: string;
   /** Artikel-IDs die bij het starten van deze sessie in scope zijn genomen. */
   articleIds: string[];
   /**

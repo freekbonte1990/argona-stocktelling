@@ -310,3 +310,79 @@ describe("HomePage — sessielogica-fix", () => {
     expect(allSessions.some((s) => s.id === cancelledSession.id && s.status === "CANCELLED")).toBe(true);
   });
 });
+
+describe("HomePage — naam van de telling en van de teller in 'Vorige tellingen'", () => {
+  async function completeSession(sessionId: string) {
+    await countingRepository.saveCountEntry({
+      id: `${sessionId}:${articleA1.id}:office-1:loc-1`,
+      sessionId,
+      articleId: articleA1.id,
+      locationId: "office-1:loc-1",
+      quantity: 1,
+      counted: true,
+      countedAt: new Date().toISOString(),
+      note: null,
+      resolution: "COUNTED",
+    });
+    await countingRepository.saveCountEntry({
+      id: `${sessionId}:${articleA2.id}:office-1:loc-1`,
+      sessionId,
+      articleId: articleA2.id,
+      locationId: "office-1:loc-1",
+      quantity: 1,
+      counted: true,
+      countedAt: new Date().toISOString(),
+      note: null,
+      resolution: "COUNTED",
+    });
+    for (const location of office.locations) {
+      await countingRepository.saveLocationSessionStatus({
+        id: `${sessionId}:${location.id}`,
+        sessionId,
+        locationId: location.id,
+        status: "COMPLETED",
+        completedAt: new Date().toISOString(),
+      });
+    }
+    await countSessionService.completeSession(sessionId);
+  }
+
+  it("toont de naam en de teller van een afgeronde telling in de lijst", async () => {
+    const session = await countSessionService.startSession("office-1", "MONTHLY", {
+      name: "Stocktelling eind november",
+      counterName: "Freek",
+    });
+    await completeSession(session.id);
+
+    renderHomePage();
+    await waitUntilOfficeLoaded();
+
+    expect(await screen.findByText("Vorige tellingen (1)")).toBeInTheDocument();
+    expect(screen.getByText("Stocktelling eind november")).toBeInTheDocument();
+    expect(screen.getByText("Teller: Freek")).toBeInTheDocument();
+    // het bestaande type-label blijft ook staan
+    expect(screen.getByText("Maandtelling")).toBeInTheDocument();
+  });
+
+  it("een telling zonder naam of teller toont geen lege regels (oude tellingen blijven ongewijzigd)", async () => {
+    const session = await countSessionService.startSession("office-1", "MONTHLY");
+    await completeSession(session.id);
+
+    renderHomePage();
+    await waitUntilOfficeLoaded();
+
+    expect(await screen.findByText("Vorige tellingen (1)")).toBeInTheDocument();
+    expect(screen.getByText("Maandtelling")).toBeInTheDocument();
+    expect(screen.queryByText(/^Teller:/)).not.toBeInTheDocument();
+  });
+
+  it("toont de naam ook bij een geannuleerde telling in het heractiveer-blok", async () => {
+    const session = await countSessionService.startSession("office-1", "MONTHLY", { name: "Proeftelling" });
+    await countSessionService.cancelSession(session.id);
+
+    renderHomePage({ onReopenSession: async () => {} });
+    await waitUntilOfficeLoaded();
+
+    expect(await screen.findByText("Proeftelling")).toBeInTheDocument();
+  });
+});

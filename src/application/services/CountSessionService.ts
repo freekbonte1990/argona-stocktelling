@@ -16,6 +16,7 @@ import {
 import type { Article, CountEntry, CountSession, CountSessionType } from "../../domain/types";
 import { generateSessionId } from "../../shared/ids";
 import type { CountingRepository, FinalizedSessionResult } from "../ports/CountingRepository";
+import { normalizeCounterName, normalizeSessionName } from "../../domain/sessionName";
 
 export interface SessionScopePreview {
   sessionType: CountSessionType;
@@ -161,6 +162,14 @@ export class CentralSessionDeletionNotAllowedError extends Error {
  * Bepaalt en start telsessies, en berekent/valideert de resultatenreview
  * die aan het afronden voorafgaat (spec v0.2 §1-4).
  */
+/** Optionele gegevens die bij het starten van een telling worden meegegeven. */
+export interface StartSessionDetails {
+  /** Naam van de telling, bv. "Stocktelling eind november". */
+  name?: string;
+  /** Naam van de teller. */
+  counterName?: string;
+}
+
 export class CountSessionService {
   private readonly repository: CountingRepository;
 
@@ -189,7 +198,11 @@ export class CountSessionService {
    * verwarrend een sessie van een ander type terug bij "Nieuwe telling". De
    * aanroeper (UI) moet expliciet eerst laten hervatten of annuleren.
    */
-  async startSession(officeId: string, sessionType: CountSessionType): Promise<CountSession> {
+  async startSession(
+    officeId: string,
+    sessionType: CountSessionType,
+    details?: StartSessionDetails,
+  ): Promise<CountSession> {
     const existingActive = await this.repository.getActiveSession(officeId);
     if (existingActive) {
       throw new ActiveSessionExistsError(existingActive);
@@ -219,6 +232,12 @@ export class CountSessionService {
       articleIds: scopeArticles.map((article) => article.id),
       locationIds,
     };
+    // Naam van de telling en van de teller: enkel gezet als ingevuld, zodat een
+    // sessie zonder naam exact het oude (veld-loze) vorm houdt.
+    const name = normalizeSessionName(details?.name);
+    const counterName = normalizeCounterName(details?.counterName);
+    if (name) session.name = name;
+    if (counterName) session.counterName = counterName;
 
     await this.repository.createSession(session);
     await this.repository.saveCountEntries(

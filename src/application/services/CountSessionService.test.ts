@@ -190,6 +190,28 @@ describe("CountSessionService", () => {
     expect(firstEntries[0].sessionId).toBe(first.id);
   });
 
+  it("startSession bewaart naam van de telling en van de teller (opgeschoond) op de sessie", async () => {
+    const session = await sessionService.startSession("office-1", "MONTHLY", {
+      name: "  Stocktelling   eind november ",
+      counterName: " Freek ",
+    });
+    expect(session.name).toBe("Stocktelling eind november");
+    expect(session.counterName).toBe("Freek");
+    const stored = await repository.getSession(session.id);
+    expect(stored?.name).toBe("Stocktelling eind november");
+    expect(stored?.counterName).toBe("Freek");
+  });
+
+  it("startSession zonder naam of met enkel spaties laat de velden weg (zelfde vorm als vroeger)", async () => {
+    const plain = await sessionService.startSession("office-1", "MONTHLY");
+    expect("name" in plain).toBe(false);
+    expect("counterName" in plain).toBe(false);
+    await sessionService.cancelSession(plain.id);
+    const blank = await sessionService.startSession("office-1", "MONTHLY", { name: "   ", counterName: "" });
+    expect("name" in blank).toBe(false);
+    expect("counterName" in blank).toBe(false);
+  });
+
   it("reopenSession zet een geannuleerde sessie terug op ACTIVE en behoudt de ingevoerde aantallen", async () => {
     const session = await sessionService.startSession("office-1", "MONTHLY");
     await countingService.recordCount({

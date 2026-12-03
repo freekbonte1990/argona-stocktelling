@@ -53,6 +53,7 @@ function CancelledSessionRow({
   return (
     <div className="session-history-item">
       <span className="stack stack--tight" style={{ gap: 2 }}>
+        {session.name && <span style={{ fontWeight: 700 }}>{session.name}</span>}
         <span>{SESSION_TYPE_LABELS[session.type] ?? session.type}</span>
         <span className="screen-subtitle" style={{ margin: 0 }}>
           Gestart {formatDate(session.startedAt)}
@@ -309,10 +310,20 @@ export function HomePage({
                     blijft ongewijzigd zijn eigen element.
                   */}
                   <span className="stack stack--tight" style={{ gap: 2 }}>
+                    {item.session.name && (
+                      <span className="session-history-item__name" style={{ fontWeight: 700 }}>
+                        {item.session.name}
+                      </span>
+                    )}
                     <span>{SESSION_TYPE_LABELS[item.session.type] ?? item.session.type}</span>
                     <span className="screen-subtitle" style={{ margin: 0 }}>
                       {sessionSnapshotName(item.session)}
                     </span>
+                    {item.session.counterName && (
+                      <span className="screen-subtitle" style={{ margin: 0 }}>
+                        Teller: {item.session.counterName}
+                      </span>
+                    )}
                   </span>
                   <span className="screen-subtitle" style={{ margin: 0 }}>
                     {item.session.completedAt ? formatDate(item.session.completedAt) : ""}
