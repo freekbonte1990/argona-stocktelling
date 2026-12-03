@@ -82,9 +82,30 @@ describe("WithoutLocationPage (v0.2.1 correctieronde §2)", () => {
     render(<WithoutLocationPage sessionId={session.id} onOpenArticle={() => {}} />);
     await waitUntilLoaded();
 
+    // De koppelingen laden async (live query) na het kantoor/de sessie: wacht erop.
+    await waitFor(() => expect(screen.queryByText("Beta artikel")).not.toBeInTheDocument());
     expect(screen.getByText("Alfa artikel")).toBeInTheDocument();
     expect(screen.getByText("Gamma artikel")).toBeInTheDocument();
-    expect(screen.queryByText("Beta artikel")).not.toBeInTheDocument();
+  });
+
+  it("een artikel tellen vanuit 'Zonder locatie' slaat het aantal op zonder het aan een rek te koppelen", async () => {
+    const user = userEvent.setup();
+    const session = await countSessionService.startSession("office-1", "MONTHLY");
+    render(<WithoutLocationPage sessionId={session.id} onOpenArticle={() => {}} />);
+    await waitUntilLoaded();
+
+    const row = (await screen.findByText("Alfa artikel")).closest(".article-row") as HTMLElement;
+    await user.type(within(row).getByRole("textbox"), "12");
+    await user.click(within(row).getByRole("button", { name: "Geteld" }));
+
+    expect(await within(row).findByText("Geteld: 12")).toBeInTheDocument();
+    // Het artikel blijft in de lijst (nog steeds zonder locatie).
+    expect(screen.getByText("Alfa artikel")).toBeInTheDocument();
+    const entries = await countingRepository.getCountEntries(session.id);
+    const entry = entries.find((e) => e.articleId === "office-1:A1" && e.locationId === null);
+    expect(entry?.quantity).toBe(12);
+    const assignments = await countingRepository.getArticleLocationAssignments("office-1");
+    expect(assignments.some((a) => a.articleId === "office-1:A1" && a.active)).toBe(false);
   });
 
   it("filtert op productgamma", async () => {

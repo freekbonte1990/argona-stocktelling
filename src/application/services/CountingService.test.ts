@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { CountSessionService } from "./CountSessionService";
 import { CountingService } from "./CountingService";
+import { computeSessionReview } from "../../domain/review";
 import { InMemoryCountingRepository } from "./InMemoryCountingRepository";
 import type { Article, CountSession, Office } from "../../domain/types";
 
@@ -133,6 +134,54 @@ describe("CountingService", () => {
       (a) => a.articleId === "office-1:M2" && a.active,
     );
     expect(active.map((a) => a.locationId)).toEqual([office.locations[0].id]);
+  });
+
+  describe("tellen zonder locatie (vanuit 'Zonder locatie')", () => {
+    it("slaat een volwaardige telling op zonder locatie en leert geen locatiekoppeling", async () => {
+      const entry = await countingService.recordCountWithoutLocation({
+        session,
+        articleId: "office-1:M2",
+        quantity: 7,
+      });
+      expect(entry.locationId).toBeNull();
+      expect(entry.quantity).toBe(7);
+      expect(entry.counted).toBe(true);
+      expect(entry.resolution).toBe("COUNTED");
+
+      const assignments = await repository.getArticleLocationAssignments("office-1");
+      expect(assignments.find((a) => a.articleId === "office-1:M2" && a.active)).toBeUndefined();
+    });
+
+    it("opnieuw tellen overschrijft de vorige telling zonder locatie (één per artikel)", async () => {
+      await countingService.recordCountWithoutLocation({ session, articleId: "office-1:M2", quantity: 3 });
+      await countingService.recordCountWithoutLocation({ session, articleId: "office-1:M2", quantity: 0 });
+      const entries = (await repository.getCountEntries(session.id)).filter((e) => e.articleId === "office-1:M2");
+      expect(entries).toHaveLength(1);
+      expect(entries[0].quantity).toBe(0);
+      expect(entries[0].counted).toBe(true);
+    });
+
+    it("weigert een ongeldige hoeveelheid en een niet-actieve sessie", async () => {
+      await expect(
+        countingService.recordCountWithoutLocation({ session, articleId: "office-1:M2", quantity: -1 }),
+      ).rejects.toThrow();
+      await expect(
+        countingService.recordCountWithoutLocation({
+          session: { ...session, status: "COMPLETED" },
+          articleId: "office-1:M2",
+          quantity: 1,
+        }),
+      ).rejects.toThrow();
+    });
+
+    it("het aantal telt mee in het totaal van het artikel in de review", async () => {
+      await countingService.recordCountWithoutLocation({ session, articleId: "office-1:M2", quantity: 7 });
+      const entries = await repository.getCountEntries(session.id);
+      const review = computeSessionReview(session, await repository.getArticles("office-1"), office.locations, entries);
+      const row = review.results.find((r) => r.articleId === "office-1:M2");
+      expect(row?.fullyCounted).toBe(true);
+      expect(row?.newTotalCount).toBe(7);
+    });
   });
 
   describe("expliciet afwezig (v0.2.1 §5)", () => {

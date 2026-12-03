@@ -10,10 +10,19 @@ import {
 } from "../../domain/articleListing";
 import { activeLocationsInOrder } from "../../domain/locations";
 import { activeProductCategoriesInOrder, allProductCategoriesInOrder, categoriesById } from "../../domain/productCategory";
+import type { CountEntry } from "../../domain/types";
 import { articlesWithoutLocation } from "../../domain/withoutLocation";
-import { productCategoryService } from "../../application/container";
+import { countingService, productCategoryService } from "../../application/container";
 import { ArticleBulkList } from "../components/ArticleBulkList";
-import { useArticles, useAssignments, useOffice, useProductCategories, useSession } from "../hooks/useLiveData";
+import { UnlocatedCountInput } from "../components/UnlocatedCountInput";
+import {
+  useArticles,
+  useAssignments,
+  useCountEntries,
+  useOffice,
+  useProductCategories,
+  useSession,
+} from "../hooks/useLiveData";
 import { EMPTY_LIST } from "../../shared/emptyList";
 
 interface WithoutLocationPageProps {
@@ -42,6 +51,16 @@ export function WithoutLocationPage({ sessionId, onOpenArticle }: WithoutLocatio
   const office = useOffice(session?.officeId);
   const officeArticles = useArticles(session?.officeId) ?? EMPTY_LIST;
   const assignments = useAssignments(session?.officeId) ?? EMPTY_LIST;
+  const entries = useCountEntries(sessionId) ?? EMPTY_LIST;
+
+  // Tellingen zonder locatie (COUNTED met locationId null): één per artikel.
+  const unlocatedEntryByArticleId = useMemo(() => {
+    const map = new Map<string, CountEntry>();
+    for (const entry of entries) {
+      if (entry.locationId === null && entry.resolution === "COUNTED") map.set(entry.articleId, entry);
+    }
+    return map;
+  }, [entries]);
 
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<ArticleCategoryFilterValue>("ALL");
@@ -155,6 +174,16 @@ export function WithoutLocationPage({ sessionId, onOpenArticle }: WithoutLocatio
         activeCategories={activeCategories}
         categoriesById={categoryByIdMap}
         onOpenArticle={(articleId) => onOpenArticle(office.id, articleId)}
+        renderRowExtra={(article) => (
+          <UnlocatedCountInput
+            key={`${article.id}:${unlocatedEntryByArticleId.get(article.id)?.quantity ?? "-"}`}
+            entry={unlocatedEntryByArticleId.get(article.id)}
+            readOnly={session.status !== "ACTIVE"}
+            onSave={async (quantity) => {
+              await countingService.recordCountWithoutLocation({ session, articleId: article.id, quantity });
+            }}
+          />
+        )}
       />
     </div>
   );

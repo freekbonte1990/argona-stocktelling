@@ -79,6 +79,37 @@ export class CountingService {
   }
 
   /**
+   * Telt een artikel zonder het aan een rek te koppelen (vanuit "Zonder locatie").
+   * Opgeslagen als gewone telling (COUNTED) met `locationId: null`: het aantal
+   * telt volledig mee in het totaal van het artikel, maar er wordt GEEN
+   * locatiekoppeling geleerd of gewijzigd — het artikel blijft "zonder locatie".
+   * Eén zo'n telling per (sessie, artikel); opnieuw tellen overschrijft die.
+   */
+  async recordCountWithoutLocation(input: {
+    session: CountSession;
+    articleId: string;
+    quantity: number;
+    note?: string | null;
+  }): Promise<CountEntry> {
+    const { session, articleId, quantity, note } = input;
+    assertSessionEditable(session);
+    assertValidQuantity(quantity);
+    const entry: CountEntry = {
+      id: `${session.id}:${articleId}:none`,
+      sessionId: session.id,
+      articleId,
+      locationId: null,
+      quantity,
+      counted: true,
+      countedAt: new Date().toISOString(),
+      note: note ?? null,
+      resolution: "COUNTED",
+    };
+    await this.repository.saveCountEntry(entry);
+    return entry;
+  }
+
+  /**
    * Spec v0.2.1 §5: expliciet bevestigen dat een artikel nergens werd
    * aangetroffen (voorraad 0). Dit is een geldige telling — NOOIT hetzelfde
    * als "niet geteld" — maar heeft bewust GEEN locatie: er wordt geen

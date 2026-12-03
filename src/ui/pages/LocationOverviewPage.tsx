@@ -84,10 +84,19 @@ export function LocationOverviewPage({
    * gedrag is voorspelbaarder dan een kaart die naargelang de tellingstoestand
    * verschijnt/verdwijnt (spec §2 slot: "kies één consistente aanpak").
    */
-  const withoutLocationCount = useMemo(() => {
-    if (!session) return 0;
-    return articlesWithoutLocation(officeArticles, session, assignments).length;
-  }, [officeArticles, session, assignments]);
+  const { withoutLocationCount, withoutLocationCounted } = useMemo(() => {
+    if (!session) return { withoutLocationCount: 0, withoutLocationCounted: 0 };
+    const without = articlesWithoutLocation(officeArticles, session, assignments);
+    const countedIds = new Set(
+      (entries ?? [])
+        .filter((e) => e.locationId === null && e.resolution === "COUNTED" && e.counted)
+        .map((e) => e.articleId),
+    );
+    return {
+      withoutLocationCount: without.length,
+      withoutLocationCounted: without.filter((a) => countedIds.has(a.id)).length,
+    };
+  }, [officeArticles, session, assignments, entries]);
 
   if (!session || !office || !progress) {
     return <p className="screen-subtitle">Bezig met laden...</p>;
@@ -137,7 +146,10 @@ export function LocationOverviewPage({
           onClick={onOpenWithoutLocation}
         >
           <span className="location-card__name">Zonder locatie</span>
-          <span className="location-card__count">{withoutLocationCount} artikelen</span>
+          <span className="location-card__count">
+            {withoutLocationCount} artikelen
+            {withoutLocationCounted > 0 ? ` (${withoutLocationCounted} geteld)` : ""}
+          </span>
         </button>
       </div>
       <BigButton variant="secondary" onClick={onOpenReview}>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { countingRepository, locationAssignmentService, productCategoryService } from "../../application/container";
 import { applyAssortmentActive, isArticleActiveInAssortment } from "../../domain/articleAssortment";
 import { isCentrallyManaged } from "../../domain/centralMasterFile";
@@ -29,6 +29,8 @@ interface ArticleBulkListProps {
   activeCategories: ProductCategory[];
   categoriesById: Map<string, ProductCategory>;
   onOpenArticle: (articleId: string) => void;
+  /** Optionele extra inhoud onderaan elke rij (bv. de tel-invoer op "Zonder locatie"). */
+  renderRowExtra?: (article: Article) => ReactNode;
 }
 
 /**
@@ -51,6 +53,7 @@ export function ArticleBulkList({
   activeCategories,
   categoriesById,
   onOpenArticle,
+  renderRowExtra,
 }: ArticleBulkListProps) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   // Centraal beheerd kantoor: productgamma en assortiment komen uit de master (read-only bulkacties verborgen).
@@ -265,6 +268,7 @@ export function ArticleBulkList({
             onQuickAddLocationChange={setQuickAddLocationId}
             onQuickAddConfirm={() => handleQuickSet(article.id)}
             onClearLocation={() => handleClearLocation(article.id)}
+            extra={renderRowExtra?.(article)}
           />
         ))}
       </div>
@@ -428,6 +432,7 @@ interface ArticleRowProps {
   onQuickAddConfirm: () => void;
   /** Zet het artikel terug op "locatie onbekend". */
   onClearLocation: () => void;
+  extra?: ReactNode;
 }
 
 /**
@@ -456,6 +461,7 @@ function ArticleRow({
   onQuickAddLocationChange,
   onQuickAddConfirm,
   onClearLocation,
+  extra,
 }: ArticleRowProps) {
   return (
     <div className={`article-row ${selected ? "article-row--selected" : ""}`}>
@@ -536,6 +542,8 @@ function ArticleRow({
             </BigButton>
           </div>
         )}
+
+        {extra}
       </div>
     </div>
   );
