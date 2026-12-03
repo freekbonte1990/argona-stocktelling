@@ -27,6 +27,7 @@ import {
   useProductCategories,
   useSessionsForOffice,
 } from "../hooks/useLiveData";
+import { EMPTY_LIST } from "../../shared/emptyList";
 
 /** Sprint 3.3 §5: NL-labels voor de sessietypes, voor de "Tellingen"-lijst hieronder. */
 const SESSION_TYPE_LABELS: Record<CountSession["type"], string> = {
@@ -50,7 +51,7 @@ interface SettingsPageProps {
  */
 export function SettingsPage({ officeId, onImportNewOffice }: SettingsPageProps) {
   const officeOrUndefined = useOffice(officeId);
-  const assignments = useAssignments(officeId) ?? [];
+  const assignments = useAssignments(officeId) ?? EMPTY_LIST;
   const [newLocationName, setNewLocationName] = useState("");
   const [error, setError] = useState<string | null>(null);
   /**
@@ -75,7 +76,7 @@ export function SettingsPage({ officeId, onImportNewOffice }: SettingsPageProps)
   // het hier geselecteerde kantoor. Anders zou een categorie die enkel bij
   // een ANDER kantoor in gebruik is hier ten onrechte "0 artikel(en)" en
   // verwijderbaar tonen.
-  const articles = useAllArticles() ?? [];
+  const articles = useAllArticles() ?? EMPTY_LIST;
   useEffect(() => {
     void productCategoryService.listCategories(officeId);
   }, [officeId]);
@@ -89,7 +90,7 @@ export function SettingsPage({ officeId, onImportNewOffice }: SettingsPageProps)
   // Sprint 3.3 §5 — "Tellingen": veilig verwijderen van afgeronde app-tellingen,
   // met expliciete bevestiging (tweestapspatroon, zelfde als het
   // samenvoegen van productgamma's hierboven).
-  const sessions = useSessionsForOffice(officeId) ?? [];
+  const sessions = useSessionsForOffice(officeId) ?? EMPTY_LIST;
   const completedSessions = sessions.filter((s) => s.status === "COMPLETED");
   const centralHistoryStatus = useCentralHistoryStatus(officeId);
   const localSessions = completedSessions.filter((x) => !isCentralSessionIn(centralHistoryStatus, x, completedSessions));

@@ -25,7 +25,7 @@ const TELLING_HEADERS_AFTER_LOCATIONS = [
 ] as const;
 
 /** "LOCATIE 1".."LOCATIE N" — v0.2.1: dynamisch aantal, geen vaste 5 meer. */
-export function locationColumnHeaders(locationCount: number): string[] {
+function locationColumnHeaders(locationCount: number): string[] {
   return Array.from({ length: locationCount }, (_, i) => `LOCATIE ${i + 1}`);
 }
 
@@ -41,9 +41,6 @@ export function buildTellingRequiredHeaders(locationCount: number): string[] {
     ...TELLING_HEADERS_AFTER_LOCATIONS,
   ];
 }
-
-/** Voor bestanden/tests die nog uitgaan van de historische, vaste 5 locaties. */
-export const TELLING_REQUIRED_HEADERS = buildTellingRequiredHeaders(5);
 
 /**
  * Valideert dat sheet TELLING aanwezig is en alle verwachte kolommen bevat

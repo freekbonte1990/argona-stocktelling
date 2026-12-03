@@ -26,6 +26,7 @@ import {
   useOffice,
   useProductCategories,
 } from "../hooks/useLiveData";
+import { EMPTY_LIST } from "../../shared/emptyList";
 
 interface ArticleDetailPageProps {
   officeId: string;
@@ -111,10 +112,10 @@ function matchArticleStatusOption(
  * zonder apart opslaan-moment.
  */
 export function ArticleDetailPage({ officeId, articleId }: ArticleDetailPageProps) {
-  const articles = useArticles(officeId) ?? [];
+  const articles = useArticles(officeId) ?? EMPTY_LIST;
   const office = useOffice(officeId);
-  const assignments = useAssignments(officeId) ?? [];
-  const history = useArticleHistory(officeId, articleId) ?? [];
+  const assignments = useAssignments(officeId) ?? EMPTY_LIST;
+  const history = useArticleHistory(officeId, articleId) ?? EMPTY_LIST;
   // Een centraal artikel (uit de master) is read-only; een lokaal TMP-artikel blijft bewerkbaar.
   const masterStatus = useCentralMasterStatus(officeId);
   // Tijdelijke (TMP) artikels uit de master blijven lokaal volledig bewerkbaar.

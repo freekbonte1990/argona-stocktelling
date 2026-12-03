@@ -15,6 +15,7 @@ import {
   useSession,
 } from "../hooks/useLiveData";
 import { SESSION_TYPE_LABELS } from "../sessionTypeLabels";
+import { EMPTY_LIST } from "../../shared/emptyList";
 
 interface LocationOverviewPageProps {
   sessionId: string;
@@ -44,9 +45,9 @@ export function LocationOverviewPage({
   const session = useSession(sessionId);
   const office = useOffice(session?.officeId);
   const entries = useCountEntries(sessionId);
-  const locationStatuses = useLocationStatuses(sessionId) ?? [];
-  const officeArticles = useArticles(session?.officeId) ?? [];
-  const assignments = useAssignments(session?.officeId) ?? [];
+  const locationStatuses = useLocationStatuses(sessionId) ?? EMPTY_LIST;
+  const officeArticles = useArticles(session?.officeId) ?? EMPTY_LIST;
+  const assignments = useAssignments(session?.officeId) ?? EMPTY_LIST;
 
   // Elk artikel heeft één vaste locatie: een rek toont enkel het aantal artikels
   // dat er echt hoort, niet het totaal van de hele telling.

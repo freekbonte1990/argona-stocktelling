@@ -15,6 +15,7 @@ import {
 import { SESSION_TYPE_LABELS, SESSION_TYPE_NOUN_LOWER } from "../sessionTypeLabels";
 import { formatDate } from "../../shared/format";
 import type { CountSession } from "../../domain/types";
+import { EMPTY_LIST } from "../../shared/emptyList";
 
 interface HomePageProps {
   officeId: string;
@@ -49,7 +50,7 @@ function CancelledSessionRow({
   onReopen: () => void;
   busy: boolean;
 }) {
-  const entries = useCountEntries(session.id) ?? [];
+  const entries = useCountEntries(session.id) ?? EMPTY_LIST;
   return (
     <div className="session-history-item">
       <span className="stack stack--tight" style={{ gap: 2 }}>
@@ -84,9 +85,9 @@ export function HomePage({
   onReopenSession,
 }: HomePageProps) {
   const office = useOffice(officeId);
-  const allOffices = useAllOffices() ?? [];
+  const allOffices = useAllOffices() ?? EMPTY_LIST;
   const activeSession = useActiveSession(officeId);
-  const activeEntries = useCountEntries(activeSession?.id) ?? [];
+  const activeEntries = useCountEntries(activeSession?.id) ?? EMPTY_LIST;
   const allSessions = useSessionsForOffice(officeId);
   const completedSessions = allSessions.filter((s) => s.status === "COMPLETED");
   // Geannuleerde tellingen (de aantallen blijven bewaard): enkel heractiveerbaar als er geen lopende telling is.
@@ -94,7 +95,7 @@ export function HomePage({
   const [reopeningId, setReopeningId] = useState<string | null>(null);
   const [reopenError, setReopenError] = useState<string | null>(null);
   // Echte app-tellingen + legacy historische snapshots in één chronologische lijst (nieuwste eerst).
-  const legacySnapshots = useLegacySnapshots(officeId) ?? [];
+  const legacySnapshots = useLegacySnapshots(officeId) ?? EMPTY_LIST;
   const previousCounts = useMemo(
     () => buildPreviousCountList(completedSessions, legacySnapshots),
     [completedSessions, legacySnapshots],

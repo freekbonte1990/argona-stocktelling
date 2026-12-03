@@ -8,7 +8,7 @@ import type { Article } from "./types";
  */
 
 /** Veilige standaardwaarde: elk artikel zonder expliciete waarde is ACTIEF (nooit fictief inactief/verborgen). */
-export const DEFAULT_ASSORTMENT_ACTIVE = true;
+const DEFAULT_ASSORTMENT_ACTIVE = true;
 
 /**
  * DE enige correcte manier om te lezen of een artikel actief is in het

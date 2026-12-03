@@ -37,7 +37,7 @@ export async function readCentralFiles(dir: string, kind: "master" | "history"):
 }
 
 /** Kleine samenvatting die de kantorenlijst van api/central-master kan lezen zonder het hele bestand op te halen. */
-export function buildMeta(kind: "master" | "history", payload: Record<string, unknown>): Record<string, unknown> {
+function buildMeta(kind: "master" | "history", payload: Record<string, unknown>): Record<string, unknown> {
   if (kind === "master") {
     const office = isRecord(payload.office) ? payload.office : {};
     return {

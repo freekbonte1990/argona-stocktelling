@@ -103,11 +103,6 @@ export function useProductCategories() {
   return useLiveQuery(() => db.productCategories.toArray(), [], []);
 }
 
-/** Welk kantoor laatst geselecteerd was (multi-kantoor — overleeft een refresh). */
-export function useSelectedOfficeId() {
-  return useLiveQuery(async () => (await db.appState.get("singleton"))?.selectedOfficeId, []);
-}
-
 /** Alle sessies van een kantoor (actief + afgerond), nieuwste eerst — voor "vorige tellingen" op HomePage. */
 export function useSessionsForOffice(officeId: string | undefined) {
   return useLiveQuery(

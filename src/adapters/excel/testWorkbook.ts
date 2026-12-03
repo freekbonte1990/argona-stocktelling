@@ -26,7 +26,7 @@ export function buildTestWorkbookBuffer(options: TestWorkbookOptions): ArrayBuff
   return out;
 }
 
-export const TELLING_HEADER_ROW: unknown[] = [
+const TELLING_HEADER_ROW: unknown[] = [
   "Artikelnr.",
   "Omschrijving",
   "Productgroep",

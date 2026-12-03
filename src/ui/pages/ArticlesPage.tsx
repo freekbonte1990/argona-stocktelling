@@ -23,6 +23,7 @@ import { ArticleBulkList } from "../components/ArticleBulkList";
 import { BigButton } from "../components/BigButton";
 import { NewArticleModal } from "../components/NewArticleModal";
 import { useArticles, useAssignments, useOffice, useProductCategories } from "../hooks/useLiveData";
+import { EMPTY_LIST } from "../../shared/emptyList";
 
 interface ArticlesPageProps {
   officeId: string;
@@ -39,9 +40,9 @@ interface ArticlesPageProps {
  * locatietoewijsmodus gebouwd.
  */
 export function ArticlesPage({ officeId, onOpenArticle }: ArticlesPageProps) {
-  const articles = useArticles(officeId) ?? [];
+  const articles = useArticles(officeId) ?? EMPTY_LIST;
   const office = useOffice(officeId);
-  const assignments = useAssignments(officeId) ?? [];
+  const assignments = useAssignments(officeId) ?? EMPTY_LIST;
 
   // Sprint 3.2 §9: idempotente migratie-trigger + reactieve productgamma-lijst.
   useEffect(() => {

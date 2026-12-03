@@ -24,14 +24,14 @@ import type ExcelJS from "exceljs";
  *   RGB #FFF2CC (lichtgeel).
  */
 
-export const HEADER_FONT_BLUE: Partial<ExcelJS.Font> = {
+const HEADER_FONT_BLUE: Partial<ExcelJS.Font> = {
   name: "Arial",
   size: 10,
   bold: true,
   color: { argb: "FFFFFFFF" },
 };
 
-export const HEADER_FONT_GREEN: Partial<ExcelJS.Font> = { ...HEADER_FONT_BLUE };
+const HEADER_FONT_GREEN: Partial<ExcelJS.Font> = { ...HEADER_FONT_BLUE };
 
 export const HEADER_FILL_BLUE: ExcelJS.Fill = {
   type: "pattern",
@@ -69,7 +69,7 @@ export const HIGHLIGHT_FILL_PURPLE: ExcelJS.Fill = {
   fgColor: { argb: "FFF2CFEE" },
 };
 
-export const HEADER_ALIGNMENT: Partial<ExcelJS.Alignment> = {
+const HEADER_ALIGNMENT: Partial<ExcelJS.Alignment> = {
   horizontal: "center",
   vertical: "middle",
 };

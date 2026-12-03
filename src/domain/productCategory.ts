@@ -31,7 +31,7 @@ function nextSortOrder(categories: ProductCategory[]): number {
 }
 
 /** Namen zijn uniek, ongeacht hoofdletters (spec §3) — vergelijkt tegen ALLE categorieën (actief + inactief). */
-export function isCategoryNameTaken(
+function isCategoryNameTaken(
   categories: ProductCategory[],
   name: string,
   excludeId: string | null = null,

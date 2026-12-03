@@ -26,6 +26,7 @@ import {
 } from "../hooks/useLiveData";
 import { SESSION_TYPE_LABELS } from "../sessionTypeLabels";
 import { formatDate, formatEuro, formatSignedEuro } from "../../shared/format";
+import { EMPTY_LIST } from "../../shared/emptyList";
 
 /** Sentinel voor de vergelijk-dropdown: "geen andere sessie gekozen" = standaardgedrag (Article.previousCount). */
 const PREVIOUS_COUNT_SENTINEL = "";
@@ -75,10 +76,10 @@ export function ReviewPage({
 }: ReviewPageProps) {
   const session = useSession(sessionId);
   const office = useOffice(session?.officeId);
-  const officeArticles = useArticles(session?.officeId) ?? [];
-  const entries = useCountEntries(sessionId) ?? [];
-  const locationStatuses = useLocationStatuses(sessionId) ?? [];
-  const officeSessions = useSessionsForOffice(session?.officeId) ?? [];
+  const officeArticles = useArticles(session?.officeId) ?? EMPTY_LIST;
+  const entries = useCountEntries(sessionId) ?? EMPTY_LIST;
+  const locationStatuses = useLocationStatuses(sessionId) ?? EMPTY_LIST;
+  const officeSessions = useSessionsForOffice(session?.officeId) ?? EMPTY_LIST;
 
   const [filter, setFilter] = useState<ReviewFilter>("ALL");
   const [sortMode, setSortMode] = useState<ReviewSortMode>(DEFAULT_REVIEW_SORT_MODE);
@@ -108,7 +109,7 @@ export function ReviewPage({
     [officeSessions, sessionId],
   );
   const comparisonEntries =
-    useCountEntries(comparisonSessionId !== PREVIOUS_COUNT_SENTINEL ? comparisonSessionId : undefined) ?? [];
+    useCountEntries(comparisonSessionId !== PREVIOUS_COUNT_SENTINEL ? comparisonSessionId : undefined) ?? EMPTY_LIST;
   const comparisonCounts = useMemo(
     () =>
       comparisonSessionId === PREVIOUS_COUNT_SENTINEL

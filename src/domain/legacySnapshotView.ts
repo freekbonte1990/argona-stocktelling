@@ -8,7 +8,7 @@ import type { StockHistoryEntry, StockSnapshot } from "./stockSnapshot";
  * `buildLegacyPeriodSnapshot`): dit is puur een presentatie-item, afgeleid uit
  * de reeds aanwezige `StockHistoryEntry`-regels met `source: "LEGACY_IMPORT"`.
  */
-export const LEGACY_SNAPSHOT_ID_PREFIX = "legacy:";
+const LEGACY_SNAPSHOT_ID_PREFIX = "legacy:";
 
 export function encodeLegacySnapshotId(periodKey: string): string {
   return `${LEGACY_SNAPSHOT_ID_PREFIX}${periodKey}`;
@@ -23,7 +23,7 @@ export function isLegacySnapshotId(id: string): boolean {
 }
 
 /** Sorteersleutel, vergelijkbaar met `CountSession.startedAt`/`completedAt` (UTC ISO-timestamp). */
-export function legacySnapshotSortKey(isoDate: string): string {
+function legacySnapshotSortKey(isoDate: string): string {
   return `${isoDate}T00:00:00.000Z`;
 }
 

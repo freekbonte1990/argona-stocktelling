@@ -14,6 +14,7 @@ import { articlesWithoutLocation } from "../../domain/withoutLocation";
 import { productCategoryService } from "../../application/container";
 import { ArticleBulkList } from "../components/ArticleBulkList";
 import { useArticles, useAssignments, useOffice, useProductCategories, useSession } from "../hooks/useLiveData";
+import { EMPTY_LIST } from "../../shared/emptyList";
 
 interface WithoutLocationPageProps {
   sessionId: string;
@@ -39,8 +40,8 @@ interface WithoutLocationPageProps {
 export function WithoutLocationPage({ sessionId, onOpenArticle }: WithoutLocationPageProps) {
   const session = useSession(sessionId);
   const office = useOffice(session?.officeId);
-  const officeArticles = useArticles(session?.officeId) ?? [];
-  const assignments = useAssignments(session?.officeId) ?? [];
+  const officeArticles = useArticles(session?.officeId) ?? EMPTY_LIST;
+  const assignments = useAssignments(session?.officeId) ?? EMPTY_LIST;
 
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<ArticleCategoryFilterValue>("ALL");

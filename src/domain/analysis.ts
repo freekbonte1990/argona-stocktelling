@@ -193,7 +193,7 @@ export interface ProductCategoryAnalysisRow {
 }
 
 /** Standaard sortering (spec §4): hoogste voorraadwaarde eerst. */
-export function buildProductCategoryAnalysis(
+function buildProductCategoryAnalysis(
   rows: AnalysisArticleRow[],
   totalStockValue: number,
 ): ProductCategoryAnalysisRow[] {
@@ -323,7 +323,7 @@ export interface CountingQualityAnalysis {
   newArticlesFound: number;
 }
 
-export function buildCountingQuality(
+function buildCountingQuality(
   kpis: Pick<
     SessionAnalysisKpis,
     "physicallyCountedArticles" | "confirmedZeroArticles" | "carriedOverArticles" | "carriedOverNotCountedArticles"
@@ -422,7 +422,7 @@ export interface LocationAnalysisRow {
  * werd mee in "aantal met verschil" — dat is een gevolg van "dit artikel ligt
  * op meerdere plekken", geen dubbeltelling van GELD.
  */
-export function buildLocationAnalysis(
+function buildLocationAnalysis(
   rows: ArticleSnapshot[],
   locations: Location[],
 ): LocationAnalysisRow[] {

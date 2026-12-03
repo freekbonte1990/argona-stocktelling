@@ -43,7 +43,7 @@ export type CentralOfficeListResult =
 
 const DEFAULT_MIN_INTERVAL_MS = 10 * 60 * 1000;
 
-export function describeMasterError(kind: CentralMasterErrorKind, detail?: string): string {
+function describeMasterError(kind: CentralMasterErrorKind, detail?: string): string {
   switch (kind) {
     case "not-found":
       return "Voor dit kantoor is nog geen centrale masterdata gepubliceerd.";

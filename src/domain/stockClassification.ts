@@ -11,7 +11,7 @@ import type { Article, StockClassification } from "./types";
  */
 
 /** Veilige standaardwaarde: elk artikel zonder expliciete classificatie is ACTIEF (nooit fictief OBSOLETE). */
-export const DEFAULT_STOCK_CLASSIFICATION: StockClassification = "ACTIVE";
+const DEFAULT_STOCK_CLASSIFICATION: StockClassification = "ACTIVE";
 
 /**
  * Bewust NIET "Actief"/"Inactief" (dat zou botsen met — en verward worden

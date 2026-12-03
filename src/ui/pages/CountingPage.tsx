@@ -24,6 +24,7 @@ import {
   useOffice,
   useSession,
 } from "../hooks/useLiveData";
+import { EMPTY_LIST } from "../../shared/emptyList";
 
 interface CountingPageProps {
   sessionId: string;
@@ -43,10 +44,10 @@ interface CountingPageProps {
 export function CountingPage({ sessionId, locationId, focusArticleId }: CountingPageProps) {
   const session = useSession(sessionId);
   const office = useOffice(session?.officeId);
-  const officeArticles = useArticles(session?.officeId) ?? [];
-  const entries = useCountEntries(sessionId) ?? [];
-  const assignments = useAssignments(session?.officeId) ?? [];
-  const locationStatuses = useLocationStatuses(sessionId) ?? [];
+  const officeArticles = useArticles(session?.officeId) ?? EMPTY_LIST;
+  const entries = useCountEntries(sessionId) ?? EMPTY_LIST;
+  const assignments = useAssignments(session?.officeId) ?? EMPTY_LIST;
+  const locationStatuses = useLocationStatuses(sessionId) ?? EMPTY_LIST;
 
   /**
    * v0.3 §3: standaard "Nog te tellen" bij een normale telling, maar
