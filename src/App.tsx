@@ -19,6 +19,7 @@ import { ArticleDetailPage } from "./ui/pages/ArticleDetailPage";
 import { SettingsPage } from "./ui/pages/SettingsPage";
 import { useOffice, useSession } from "./ui/hooks/useLiveData";
 import { useSingleLocationGuard } from "./ui/hooks/useSingleLocationGuard";
+import { useStaleStubCleanup } from "./ui/hooks/useStaleStubCleanup";
 import { centralDataSyncService, countSessionService, countingRepository } from "./application/container";
 
 type Route =
@@ -206,6 +207,10 @@ export default function App() {
   const guardOfficeId =
     route && "officeId" in route && typeof route.officeId === "string" ? route.officeId : undefined;
   const locationGuard = useSingleLocationGuard(guardOfficeId);
+  // Lopende telling: overbodige "nog te tellen"-regels op andere rekken opruimen.
+  const guardSessionId =
+    route && "sessionId" in route && typeof route.sessionId === "string" ? route.sessionId : undefined;
+  useStaleStubCleanup(guardSessionId);
 
   // v0.3-hotfix: elke navigatie meteen bewaren, zodat een onverwachte
   // herlaad (zie hierboven) je exact terugbrengt naar dezelfde route.

@@ -205,6 +205,42 @@ describe("LocationOverviewPage — 'Zonder locatie' (v0.2.1 correctieronde §2)"
     expect(screen.getByText("Nog geen artikels")).toBeInTheDocument();
   });
 
+  it("een telling die gestart werd toen een artikel op twee rekken stond, toont na opruimen enkel het echte aantal per rek", async () => {
+    for (const locId of ["office-1:loc-1", "office-1:loc-2"]) {
+      await countingRepository.saveArticleLocationAssignment({
+        id: `office-1:office-1:A1:${locId}`,
+        officeId: "office-1",
+        articleId: "office-1:A1",
+        locationId: locId,
+        active: true,
+        lastSeenAt: new Date().toISOString(),
+      });
+    }
+    const session = await countSessionService.startSession("office-1", "MONTHLY");
+    // Eén-locatie-regel: Rek 2 vervalt voor dit artikel.
+    await countingRepository.saveArticleLocationAssignment({
+      id: "office-1:office-1:A1:office-1:loc-2",
+      officeId: "office-1",
+      articleId: "office-1:A1",
+      locationId: "office-1:loc-2",
+      active: false,
+      lastSeenAt: new Date().toISOString(),
+    });
+    await countSessionService.pruneStaleStubEntries(session.id);
+    render(
+      <LocationOverviewPage
+        sessionId={session.id}
+        onOpenLocation={() => {}}
+        onOpenReview={() => {}}
+        onOpenWithoutLocation={() => {}}
+      />,
+    );
+    await waitUntilLoaded();
+
+    expect(await screen.findByText("0 / 1 geteld")).toBeInTheDocument();
+    expect(screen.getByText("Nog geen artikels")).toBeInTheDocument();
+  });
+
   it("werkt voor kwartaaltelling net zoals voor maandtelling", async () => {
     const session = await countSessionService.startSession("office-1", "QUARTERLY");
     render(

@@ -324,6 +324,10 @@ export class IndexedDbCountingRepository implements CountingRepository {
     await this.db.countEntries.bulkPut(entries);
   }
 
+  async deleteCountEntries(ids: string[]): Promise<void> {
+    if (ids.length > 0) await this.db.countEntries.bulkDelete(ids);
+  }
+
   async getCountEntries(sessionId: string): Promise<CountEntry[]> {
     return this.db.countEntries.where("sessionId").equals(sessionId).toArray();
   }

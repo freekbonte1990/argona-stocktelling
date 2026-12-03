@@ -136,6 +136,46 @@ describe("CountingService", () => {
     expect(active.map((a) => a.locationId)).toEqual([office.locations[0].id]);
   });
 
+  describe("overbodige 'nog te tellen'-regels", () => {
+    it("tellen op een rek ruimt de lege regels van dat artikel op andere rekken op, zodat het volledig geteld is", async () => {
+      const [loc1, loc2] = office.locations;
+      // Oude toestand: artikel stond op twee rekken -> twee lege regels bij de start.
+      await repository.saveArticleLocationAssignments([
+        { id: `office-1:office-1:M2:${loc1.id}`, officeId: "office-1", articleId: "office-1:M2", locationId: loc1.id, active: true, lastSeenAt: "2026-01-01T00:00:00.000Z" },
+        { id: `office-1:office-1:M2:${loc2.id}`, officeId: "office-1", articleId: "office-1:M2", locationId: loc2.id, active: true, lastSeenAt: "2026-01-01T00:00:00.000Z" },
+      ]);
+      await sessionService.cancelSession(session.id);
+      const oldSession = await sessionService.startSession("office-1", "QUARTERLY");
+      expect((await repository.getCountEntries(oldSession.id)).filter((e) => e.articleId === "office-1:M2")).toHaveLength(2);
+
+      await countingService.recordCount({ session: oldSession, articleId: "office-1:M2", locationId: loc1.id, quantity: 4 });
+
+      const left = (await repository.getCountEntries(oldSession.id)).filter((e) => e.articleId === "office-1:M2");
+      expect(left.map((e) => e.locationId)).toEqual([loc1.id]);
+      const review = computeSessionReview(oldSession, await repository.getArticles("office-1"), office.locations, await repository.getCountEntries(oldSession.id));
+      expect(review.results.find((r) => r.articleId === "office-1:M2")?.fullyCounted).toBe(true);
+    });
+
+    it("pruneStaleStubEntries (lopende telling) verwijdert lege regels op niet-toegewezen rekken en laat geteld werk staan", async () => {
+      const [loc1, loc2] = office.locations;
+      await repository.saveArticleLocationAssignments([
+        { id: `office-1:office-1:M2:${loc1.id}`, officeId: "office-1", articleId: "office-1:M2", locationId: loc1.id, active: true, lastSeenAt: "2026-01-01T00:00:00.000Z" },
+        { id: `office-1:office-1:M2:${loc2.id}`, officeId: "office-1", articleId: "office-1:M2", locationId: loc2.id, active: true, lastSeenAt: "2026-01-01T00:00:00.000Z" },
+      ]);
+      await sessionService.cancelSession(session.id);
+      const s2 = await sessionService.startSession("office-1", "QUARTERLY");
+      // Eén-locatie-regel toegepast: loc-2 vervalt.
+      await repository.saveArticleLocationAssignments([
+        { id: `office-1:office-1:M2:${loc2.id}`, officeId: "office-1", articleId: "office-1:M2", locationId: loc2.id, active: false, lastSeenAt: "2026-02-01T00:00:00.000Z" },
+      ]);
+
+      expect(await sessionService.pruneStaleStubEntries(s2.id)).toBe(1);
+      expect(await sessionService.pruneStaleStubEntries(s2.id)).toBe(0); // idempotent
+      const left = (await repository.getCountEntries(s2.id)).filter((e) => e.articleId === "office-1:M2");
+      expect(left.map((e) => e.locationId)).toEqual([loc1.id]);
+    });
+  });
+
   describe("tellen zonder locatie (vanuit 'Zonder locatie')", () => {
     it("slaat een volwaardige telling op zonder locatie en leert geen locatiekoppeling", async () => {
       const entry = await countingService.recordCountWithoutLocation({

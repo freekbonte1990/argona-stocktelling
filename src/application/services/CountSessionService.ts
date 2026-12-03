@@ -14,6 +14,7 @@ import {
   mergeHistoryEntries,
 } from "../../domain/stockSnapshot";
 import type { Article, CountEntry, CountSession, CountSessionType } from "../../domain/types";
+import { staleStubEntryIds } from "../../domain/staleStubEntries";
 import { generateSessionId } from "../../shared/ids";
 import type { CountingRepository, FinalizedSessionResult } from "../ports/CountingRepository";
 import { normalizeCounterName, normalizeSessionName } from "../../domain/sessionName";
@@ -410,6 +411,25 @@ export class CountSessionService {
    * nergens meer mee als officiële telling (zie articleHistory.ts,
    * ExportService.ts: die filteren expliciet op status === "COMPLETED").
    */
+  /**
+   * Ruimt in een LOPENDE telling de overbodige "nog te tellen"-regels op
+   * (locaties waar het artikel niet meer toegewezen is, zie
+   * `domain/staleStubEntries.ts`). Geeft het aantal verwijderde regels terug;
+   * geteld werk blijft altijd staan. Idempotent; doet niets bij een
+   * afgeronde of geannuleerde telling.
+   */
+  async pruneStaleStubEntries(sessionId: string): Promise<number> {
+    const session = await this.repository.getSession(sessionId);
+    if (!session || session.status !== "ACTIVE") return 0;
+    const [entries, assignments] = await Promise.all([
+      this.repository.getCountEntries(sessionId),
+      this.repository.getArticleLocationAssignments(session.officeId),
+    ]);
+    const ids = staleStubEntryIds(entries, assignments);
+    if (ids.length > 0) await this.repository.deleteCountEntries(ids);
+    return ids.length;
+  }
+
   async cancelSession(sessionId: string, reason?: string | null): Promise<void> {
     const session = await this.repository.getSession(sessionId);
     if (!session) {

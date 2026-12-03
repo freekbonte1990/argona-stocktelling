@@ -240,6 +240,8 @@ export interface CountingRepository {
 
   saveCountEntry(entry: CountEntry): Promise<void>;
   saveCountEntries(entries: CountEntry[]): Promise<void>;
+  /** Verwijdert de gegeven entries (overbodige "nog te tellen"-regels). Onbekende id's worden genegeerd. */
+  deleteCountEntries(ids: string[]): Promise<void>;
   getCountEntries(sessionId: string): Promise<CountEntry[]>;
 
   saveArticleLocationAssignment(assignment: ArticleLocationAssignment): Promise<void>;

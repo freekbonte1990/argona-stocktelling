@@ -75,6 +75,13 @@ export class CountingService {
         lastSeenAt: countedAt,
       },
     ]);
+    // Overbodige "nog te tellen"-regels van dit artikel op andere locaties
+    // verdwijnen (anders zou het artikel nooit als volledig geteld gelden).
+    const sessionEntries = await this.repository.getCountEntries(session.id);
+    const staleIds = sessionEntries
+      .filter((e) => e.articleId === articleId && !e.counted && e.locationId !== null && e.locationId !== locationId)
+      .map((e) => e.id);
+    await this.repository.deleteCountEntries(staleIds);
     return entry;
   }
 

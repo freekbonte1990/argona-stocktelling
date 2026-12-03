@@ -227,6 +227,9 @@ export class InMemoryCountingRepository implements CountingRepository {
   async saveCountEntries(entries: CountEntry[]): Promise<void> {
     for (const entry of entries) this.entries.set(entry.id, entry);
   }
+  async deleteCountEntries(ids: string[]): Promise<void> {
+    for (const id of ids) this.entries.delete(id);
+  }
   async getCountEntries(sessionId: string): Promise<CountEntry[]> {
     return Array.from(this.entries.values()).filter((e) => e.sessionId === sessionId);
   }

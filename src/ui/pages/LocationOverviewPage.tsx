@@ -49,17 +49,25 @@ export function LocationOverviewPage({
   const officeArticles = useArticles(session?.officeId) ?? EMPTY_LIST;
   const assignments = useAssignments(session?.officeId) ?? EMPTY_LIST;
 
-  // Elk artikel heeft één vaste locatie: een rek toont enkel het aantal artikels
-  // dat er echt hoort, niet het totaal van de hele telling.
-  const assignedCountByLocationId = useMemo(() => {
+  // Elk artikel heeft één vaste locatie: een rek toont enkel de artikels die er echt
+  // horen (toegewezen in de sessiescope, of er al een telling voor hebben), niet het
+  // totaal van de hele telling.
+  const expectedCountByLocationId = useMemo(() => {
     const inScope = new Set(session?.articleIds ?? []);
-    const map = new Map<string, number>();
+    const sets = new Map<string, Set<string>>();
+    const add = (locationId: string, articleId: string) => {
+      const set = sets.get(locationId) ?? new Set<string>();
+      set.add(articleId);
+      sets.set(locationId, set);
+    };
     for (const a of assignments) {
-      if (!a.active || !inScope.has(a.articleId)) continue;
-      map.set(a.locationId, (map.get(a.locationId) ?? 0) + 1);
+      if (a.active && inScope.has(a.articleId)) add(a.locationId, a.articleId);
     }
-    return map;
-  }, [assignments, session]);
+    for (const e of entries ?? []) {
+      if (e.locationId !== null) add(e.locationId, e.articleId);
+    }
+    return new Map(Array.from(sets, ([locationId, set]) => [locationId, set.size] as const));
+  }, [assignments, entries, session]);
 
   const progress = useMemo(() => {
     if (!session || !office) return null;
@@ -117,15 +125,14 @@ export function LocationOverviewPage({
         {visibleLocations.map((location: Location) => {
           const locationProgress = progress.perLocation.find((p) => p.locationId === location.id);
           const counted = locationProgress?.countedEntries ?? 0;
-          const rawTotal = locationProgress?.totalEntries ?? 0;
           /**
-           * Totaal = geteld/verwacht op dit rek. Zonder entries tonen we het aantal
-           * artikels dat aan dit rek is toegewezen; zonder die ook "Nog geen
+           * Totaal = geteld/verwacht op dit rek: de artikels die aan dit rek zijn
+           * toegewezen of er al een telling hebben. Zonder die: "Nog geen
            * artikels" (het rek blijft openbaar voor zoeken en tellen: de eerste
            * telling van een artikel legt zijn vaste locatie vast).
            */
-          const assignedHere = assignedCountByLocationId.get(location.id) ?? 0;
-          const total: number | null = rawTotal > 0 ? rawTotal : assignedHere > 0 ? assignedHere : null;
+          const expectedHere = expectedCountByLocationId.get(location.id) ?? 0;
+          const total: number | null = expectedHere > 0 ? expectedHere : null;
           const explicitStatus = statusByLocationId.get(location.id);
           const statusKey =
             explicitStatus === "COMPLETED" ? "COMPLETED" : counted > 0 ? "IN_PROGRESS" : "NOT_STARTED";
