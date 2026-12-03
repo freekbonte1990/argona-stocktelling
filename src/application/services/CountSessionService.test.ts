@@ -364,7 +364,7 @@ describe("CountSessionService", () => {
     expect(entryForM1?.locationId).toBe(office.locations[0].id);
   });
 
-  it("genereert stub-entries op ALLE gekende locaties wanneer een artikel op meerdere locaties geleerd is", async () => {
+  it("een artikel dat op een tweede locatie geteld wordt verhuist mee: de volgende telling maakt enkel een stub op die laatste locatie", async () => {
     const first = await sessionService.startSession("office-1", "MONTHLY");
     await countingService.recordCount({
       session: first,
@@ -388,15 +388,25 @@ describe("CountSessionService", () => {
     await completeAllLocations(first.id);
     await sessionService.completeSession(first.id);
 
+    // De getelde aantallen op beide plekken blijven in de afgeronde telling staan ...
+    const firstEntries = (await repository.getCountEntries(first.id)).filter(
+      (e) => e.articleId === "office-1:M1" && e.counted,
+    );
+    expect(firstEntries.map((e) => e.quantity).sort()).toEqual([3, 5]);
+
+    // ... maar het artikel heeft nog maar één vaste locatie: de laatste.
+    const active = (await repository.getArticleLocationAssignments("office-1")).filter(
+      (a) => a.articleId === "office-1:M1" && a.active,
+    );
+    expect(active.map((a) => a.locationId)).toEqual([office.locations[2].id]);
+
     const second = await sessionService.startSession("office-1", "MONTHLY");
     const entries = (await repository.getCountEntries(second.id)).filter(
       (e) => e.articleId === "office-1:M1",
     );
-    expect(entries).toHaveLength(2);
-    expect(entries.every((e) => e.counted === false)).toBe(true);
-    expect(entries.map((e) => e.locationId).sort()).toEqual(
-      [office.locations[0].id, office.locations[2].id].sort(),
-    );
+    expect(entries).toHaveLength(1);
+    expect(entries[0].counted).toBe(false);
+    expect(entries[0].locationId).toBe(office.locations[2].id);
   });
 
   it("weigert af te ronden zolang niet alle scope-artikelen (volledig) geteld zijn, ook als alle locaties al afgerond zijn", async () => {

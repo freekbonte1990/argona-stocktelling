@@ -185,7 +185,7 @@ describe("ArticlesPage — compacte toolbar (v0.2.1 correctieronde §1)", () => 
 });
 
 describe("ArticlesPage — bulkselectie en bulkacties (ongewijzigd, v0.2.1 §1-2)", () => {
-  it("meerdere artikels selecteren, en 'Locatie toevoegen' koppelt de gekozen locatie aan elk van hen", async () => {
+  it("meerdere artikels selecteren, en 'Locatie instellen' koppelt de gekozen locatie aan elk van hen (na bevestiging)", async () => {
     const user = userEvent.setup();
     render(<ArticlesPage officeId="office-1" onOpenArticle={() => {}} />);
     await waitUntilLoaded();
@@ -194,10 +194,12 @@ describe("ArticlesPage — bulkselectie en bulkacties (ongewijzigd, v0.2.1 §1-2
     await user.click(screen.getByRole("checkbox", { name: "Selecteer Beta artikel" }));
     expect(screen.getByText("2 artikel(en) geselecteerd")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Locatie toevoegen" }));
+    await user.click(screen.getByRole("button", { name: "Locatie instellen" }));
     const modal = screen.getByText("Kies een locatie.").closest(".modal-card") as HTMLElement;
     await user.click(within(modal).getByRole("button", { name: "Rek 1" }));
+    await user.click(screen.getByRole("button", { name: "Bevestigen" }));
 
+    await waitFor(() => expect(screen.queryByText(/artikel\(en\) geselecteerd/)).not.toBeInTheDocument());
     const assignments = await countingRepository.getArticleLocationAssignments("office-1");
     const active = assignments.filter((a) => a.locationId === "office-1:loc-1" && a.active);
     expect(active.map((a) => a.articleId).sort()).toEqual(["office-1:A1", "office-1:A2"]);
@@ -217,7 +219,7 @@ describe("ArticlesPage — bulkselectie en bulkacties (ongewijzigd, v0.2.1 §1-2
     expect(screen.getByText("3 artikel(en) geselecteerd")).toBeInTheDocument();
   });
 
-  it("quick '+ Locatie' vanuit de artikelrij voegt meteen een locatie toe, zonder naar het detail te navigeren", async () => {
+  it("quick '+ Locatie' vanuit de artikelrij stelt meteen de locatie in, zonder naar het detail te navigeren", async () => {
     const user = userEvent.setup();
     let opened = false;
     render(<ArticlesPage officeId="office-1" onOpenArticle={() => (opened = true)} />);
@@ -226,7 +228,7 @@ describe("ArticlesPage — bulkselectie en bulkacties (ongewijzigd, v0.2.1 §1-2
     const row = (await screen.findByText("Alfa artikel")).closest(".article-row") as HTMLElement;
     await user.click(within(row).getByRole("button", { name: "+ Locatie" }));
     await user.selectOptions(within(row).getByRole("combobox"), "office-1:loc-2");
-    await user.click(within(row).getByRole("button", { name: "Toevoegen" }));
+    await user.click(within(row).getByRole("button", { name: "Instellen" }));
 
     expect(await within(row).findByText("Rek 2")).toBeInTheDocument();
     expect(opened).toBe(false);
@@ -237,30 +239,69 @@ describe("ArticlesPage — bulkselectie en bulkacties (ongewijzigd, v0.2.1 §1-2
     ).toBe(true);
   });
 
-  it("meerdere locatiechips per artikel: na een tweede quick-add staan beide chips op de rij", async () => {
+  const assignedTo = (articleId: string, locationId: string) => ({
+    id: `office-1:${articleId}:${locationId}`,
+    officeId: "office-1",
+    articleId,
+    locationId,
+    active: true,
+    lastSeenAt: new Date().toISOString(),
+  });
+
+  it("een artikel toont één locatiechip: 'Locatie wijzigen' vervangt de bestaande locatie", async () => {
     const user = userEvent.setup();
-    await countingRepository.saveArticleLocationAssignments([
-      {
-        id: "office-1:office-1:A1:office-1:loc-1",
-        officeId: "office-1",
-        articleId: "office-1:A1",
-        locationId: "office-1:loc-1",
-        active: true,
-        lastSeenAt: new Date().toISOString(),
-      },
-    ]);
+    await countingRepository.saveArticleLocationAssignments([assignedTo("office-1:A1", "office-1:loc-1")]);
     render(<ArticlesPage officeId="office-1" onOpenArticle={() => {}} />);
     await waitUntilLoaded();
 
     const row = (await screen.findByText("Alfa artikel")).closest(".article-row") as HTMLElement;
     expect(within(row).getByText("Rek 1")).toBeInTheDocument();
 
-    await user.click(within(row).getByRole("button", { name: "+ Locatie" }));
+    await user.click(within(row).getByRole("button", { name: "Locatie wijzigen" }));
     await user.selectOptions(within(row).getByRole("combobox"), "office-1:loc-2");
-    await user.click(within(row).getByRole("button", { name: "Toevoegen" }));
+    await user.click(within(row).getByRole("button", { name: "Instellen" }));
 
-    expect(await within(row).findByText("Rek 2")).toBeInTheDocument();
-    expect(within(row).getByText("Rek 1")).toBeInTheDocument();
+    await waitFor(() => expect(within(row).getByText("Rek 2")).toBeInTheDocument(), { timeout: 3000 }).catch((e) => { console.log("DOM:", row.outerHTML); throw e; });
+    await waitFor(() => expect(within(row).queryByText("Rek 1")).not.toBeInTheDocument());
+    const assignments = await countingRepository.getArticleLocationAssignments("office-1");
+    expect(assignments.filter((a) => a.articleId === "office-1:A1" && a.active).map((a) => a.locationId)).toEqual([
+      "office-1:loc-2",
+    ]);
+  });
+
+  it("het × op de locatiechip zet het artikel terug op onbekend", async () => {
+    const user = userEvent.setup();
+    await countingRepository.saveArticleLocationAssignments([assignedTo("office-1:A1", "office-1:loc-1")]);
+    render(<ArticlesPage officeId="office-1" onOpenArticle={() => {}} />);
+    await waitUntilLoaded();
+
+    const row = (await screen.findByText("Alfa artikel")).closest(".article-row") as HTMLElement;
+    await user.click(within(row).getByRole("button", { name: "Rek 1 wissen: locatie onbekend" }));
+
+    expect(await within(row).findByText("Locatie onbekend")).toBeInTheDocument();
+    const assignments = await countingRepository.getArticleLocationAssignments("office-1");
+    expect(assignments.some((a) => a.articleId === "office-1:A1" && a.active)).toBe(false);
+  });
+
+  it("bulk 'Zet op onbekend' zet alle geselecteerde artikelen terug op onbekend, na bevestiging", async () => {
+    const user = userEvent.setup();
+    await countingRepository.saveArticleLocationAssignments([
+      assignedTo("office-1:A1", "office-1:loc-1"),
+      assignedTo("office-1:A2", "office-1:loc-2"),
+    ]);
+    render(<ArticlesPage officeId="office-1" onOpenArticle={() => {}} />);
+    await waitUntilLoaded();
+
+    await user.click(screen.getByRole("checkbox", { name: "Selecteer alle gefilterde artikelen" }));
+    await user.click(screen.getByRole("button", { name: "Zet op onbekend" }));
+    expect(screen.getByText(/komen terug bij "Zonder locatie"/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Bevestigen" }));
+
+    await waitFor(async () => {
+      const assignments = await countingRepository.getArticleLocationAssignments("office-1");
+      expect(assignments.some((a) => a.active)).toBe(false);
+    });
+    expect(screen.queryByText(/artikel\(en\) geselecteerd/)).not.toBeInTheDocument();
   });
 });
 

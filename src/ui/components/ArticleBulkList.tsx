@@ -3,16 +3,15 @@ import { countingRepository, locationAssignmentService, productCategoryService }
 import { applyAssortmentActive, isArticleActiveInAssortment } from "../../domain/articleAssortment";
 import { isCentrallyManaged } from "../../domain/centralMasterFile";
 import { resolveCategoryLabel } from "../../domain/productCategory";
-import { useAssignments, useCentralMasterStatus } from "../hooks/useLiveData";
+import { useCentralMasterStatus } from "../hooks/useLiveData";
 import type { Article, Location, ProductCategory } from "../../domain/types";
 import { BigButton } from "./BigButton";
 
-type BulkAction = "ADD" | "REMOVE" | "MOVE" | "SET_CATEGORY" | "SET_ASSORTMENT";
+type BulkAction = "SET_LOCATION" | "CLEAR_LOCATION" | "SET_CATEGORY" | "SET_ASSORTMENT";
 
 const BULK_ACTION_TITLES: Record<BulkAction, string> = {
-  ADD: "Locatie toevoegen",
-  REMOVE: "Locatie verwijderen",
-  MOVE: "Verplaatsen naar",
+  SET_LOCATION: "Locatie instellen",
+  CLEAR_LOCATION: "Zet op onbekend",
   SET_CATEGORY: "Productgamma wijzigen",
   SET_ASSORTMENT: "Assortiment wijzigen",
 };
@@ -21,7 +20,7 @@ interface ArticleBulkListProps {
   officeId: string;
   /** Al gefilterde + gesorteerde artikelen, klaar om te tonen. */
   articles: Article[];
-  /** Actieve locaties van het kantoor, voor de bulkmodal en per-rij "+ Locatie". */
+  /** Actieve locaties van het kantoor, voor de bulkmodal en per-rij "Locatie wijzigen". */
   activeLocations: Location[];
   locationById: Map<string, Location>;
   /** Actieve locatie-ID's per artikel (spec §3/§6). */
@@ -34,9 +33,9 @@ interface ArticleBulkListProps {
 
 /**
  * Gedeelde bulkselectie- en bulklocatiebeheer-UI (v0.2.1 correctieronde §1):
- * checkbox per rij + "Selecteer alles", de bulkbalk (Locatie toevoegen/
- * verwijderen/Verplaatsen naar) en de per-rij locatiechips + quick "+
- * Locatie". Bewust uit `ArticlesPage` getrokken zodat `WithoutLocationPage`
+ * checkbox per rij + "Selecteer alles", de bulkbalk (Locatie instellen / Zet
+ * op onbekend) en de per-rij locatiechip + quick "Locatie wijzigen". Elk
+ * artikel heeft precies één vaste locatie of geen (onbekend). Bewust uit `ArticlesPage` getrokken zodat `WithoutLocationPage`
  * dezelfde bulk-logica en `LocationAssignmentService`-aanroepen hergebruikt
  * i.p.v. een tweede, parallel systeem te bouwen (expliciete eis uit de
  * spec). De filter/sorteer-UI errond blijft bij elke pagina apart, want die
@@ -57,16 +56,6 @@ export function ArticleBulkList({
   // Centraal beheerd kantoor: productgamma en assortiment komen uit de master (read-only bulkacties verborgen).
   const masterStatus = useCentralMasterStatus(officeId);
   const centrallyManaged = isCentrallyManaged(masterStatus);
-  // Centraal aangeleverde artikel-locatiekoppelingen (uit de master) mogen niet via "×" weggehaald worden;
-  // lokaal geleerde koppelingen blijven wel verwijderbaar.
-  const assignments = useAssignments(officeId) ?? [];
-  const centralChipKeys = useMemo(() => {
-    const central = new Set(masterStatus?.assignmentIds ?? []);
-    const keys = new Set<string>();
-    if (!centrallyManaged) return keys;
-    for (const a of assignments) if (central.has(a.id)) keys.add(`${a.articleId}|${a.locationId}`);
-    return keys;
-  }, [assignments, masterStatus, centrallyManaged]);
   const [bulkAction, setBulkAction] = useState<BulkAction | null>(null);
   const [moveTarget, setMoveTarget] = useState<string | null>(null);
   const [categoryTarget, setCategoryTarget] = useState<string | null>(null);
@@ -149,14 +138,7 @@ export function ArticleBulkList({
     setError(null);
     setBusy(true);
     try {
-      const ids = Array.from(selectedIds);
-      if (bulkAction === "ADD") {
-        await locationAssignmentService.addLocation(officeId, ids, locationId);
-      } else if (bulkAction === "REMOVE") {
-        await locationAssignmentService.removeLocation(officeId, ids, locationId);
-      } else {
-        await locationAssignmentService.moveToLocation(officeId, ids, locationId);
-      }
+      await locationAssignmentService.setLocation(officeId, Array.from(selectedIds), locationId);
       closeBulkModal();
       setSelectedIds(new Set());
     } catch (err) {
@@ -166,36 +148,48 @@ export function ArticleBulkList({
     }
   }
 
-  function handlePickBulkLocation(locationId: string) {
-    if (bulkAction === "MOVE") {
-      setMoveTarget(locationId);
-      return;
+  /** Zet de geselecteerde artikelen terug op "locatie onbekend". */
+  async function runClearAction() {
+    setError(null);
+    setBusy(true);
+    try {
+      await locationAssignmentService.clearLocation(officeId, Array.from(selectedIds));
+      closeBulkModal();
+      setSelectedIds(new Set());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Onbekende fout bij het op onbekend zetten van de locatie.");
+    } finally {
+      setBusy(false);
     }
-    void runBulkAction(locationId);
+  }
+
+  function handlePickBulkLocation(locationId: string) {
+    // Een locatie instellen vervangt de huidige locatie: eerst bevestigen.
+    setMoveTarget(locationId);
   }
 
   function handlePickBulkCategory(categoryId: string) {
     setCategoryTarget(categoryId);
   }
 
-  async function handleQuickAdd(articleId: string) {
+  async function handleQuickSet(articleId: string) {
     if (!quickAddLocationId) return;
     setError(null);
     try {
-      await locationAssignmentService.addLocation(officeId, [articleId], quickAddLocationId);
+      await locationAssignmentService.setLocation(officeId, [articleId], quickAddLocationId);
       setQuickAddArticleId(null);
       setQuickAddLocationId("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Onbekende fout bij het toevoegen van de locatie.");
+      setError(err instanceof Error ? err.message : "Onbekende fout bij het instellen van de locatie.");
     }
   }
 
-  async function handleRemoveChip(articleId: string, locationId: string) {
+  async function handleClearLocation(articleId: string) {
     setError(null);
     try {
-      await locationAssignmentService.removeLocation(officeId, [articleId], locationId);
+      await locationAssignmentService.clearLocation(officeId, [articleId]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Onbekende fout bij het verwijderen van de locatie.");
+      setError(err instanceof Error ? err.message : "Onbekende fout bij het op onbekend zetten van de locatie.");
     }
   }
 
@@ -222,17 +216,14 @@ export function ArticleBulkList({
         <div className="bulk-bar bulk-bar--sticky">
           <span className="bulk-bar__count">{selectedIds.size} artikel(en) geselecteerd</span>
           <div className="bulk-bar__actions">
-            <button type="button" className="chip" onClick={() => setBulkAction("ADD")}>
-              Locatie toevoegen
+            <button type="button" className="chip" onClick={() => setBulkAction("SET_LOCATION")}>
+              Locatie instellen
+            </button>
+            <button type="button" className="chip" onClick={() => setBulkAction("CLEAR_LOCATION")}>
+              Zet op onbekend
             </button>
             {!centrallyManaged && (
               <>
-                <button type="button" className="chip" onClick={() => setBulkAction("REMOVE")}>
-                  Locatie verwijderen
-                </button>
-                <button type="button" className="chip" onClick={() => setBulkAction("MOVE")}>
-                  Verplaatsen naar
-                </button>
                 <button type="button" className="chip" onClick={() => setBulkAction("SET_CATEGORY")}>
                   Productgamma wijzigen
                 </button>
@@ -260,7 +251,7 @@ export function ArticleBulkList({
             locations={Array.from(locationIdsByArticle.get(article.id) ?? [])
               .map((id) => locationById.get(id))
               .filter((l): l is Location => !!l)}
-            availableLocationsToAdd={activeLocations.filter(
+            availableLocationsToSet={activeLocations.filter(
               (l) => !(locationIdsByArticle.get(article.id) ?? new Set()).has(l.id),
             )}
             quickAddOpen={quickAddArticleId === article.id}
@@ -272,9 +263,8 @@ export function ArticleBulkList({
             }}
             onCloseQuickAdd={() => setQuickAddArticleId(null)}
             onQuickAddLocationChange={setQuickAddLocationId}
-            onQuickAddConfirm={() => handleQuickAdd(article.id)}
-            onRemoveChip={(locationId) => handleRemoveChip(article.id, locationId)}
-            isCentralChip={(locationId) => centralChipKeys.has(`${article.id}|${locationId}`)}
+            onQuickAddConfirm={() => handleQuickSet(article.id)}
+            onClearLocation={() => handleClearLocation(article.id)}
           />
         ))}
       </div>
@@ -282,12 +272,26 @@ export function ArticleBulkList({
       {bulkAction && (
         <div className="modal-overlay">
           <div className="modal-card stack">
-            {bulkAction === "MOVE" && moveTarget ? (
+            {bulkAction === "CLEAR_LOCATION" ? (
               <>
-                <p style={{ margin: 0, fontWeight: 700 }}>Verplaatsen bevestigen</p>
+                <p style={{ margin: 0, fontWeight: 700 }}>Zet op onbekend — {selectedIds.size} artikel(en) geselecteerd</p>
                 <p className="screen-subtitle" style={{ margin: 0 }}>
-                  De huidige verwachte locatie(s) van {selectedIds.size} artikel(en) worden vervangen door "
-                  {locationById.get(moveTarget)?.name}". Historische tellingen blijven volledig behouden.
+                  {selectedIds.size} artikel(en) krijgen geen vaste locatie meer en komen terug bij "Zonder locatie".
+                  Historische tellingen blijven volledig behouden.
+                </p>
+                <div className="stack">
+                  <BigButton variant="primary" disabled={busy} onClick={() => runClearAction()}>
+                    Bevestigen
+                  </BigButton>
+                </div>
+              </>
+            ) : bulkAction === "SET_LOCATION" && moveTarget ? (
+              <>
+                <p style={{ margin: 0, fontWeight: 700 }}>Locatie instellen bevestigen</p>
+                <p className="screen-subtitle" style={{ margin: 0 }}>
+                  De locatie van {selectedIds.size} artikel(en) wordt "{locationById.get(moveTarget)?.name}". Een
+                  eventuele andere locatie vervalt: een artikel heeft altijd precies één plek. Historische tellingen
+                  blijven volledig behouden.
                 </p>
                 <div className="stack">
                   <BigButton variant="primary" disabled={busy} onClick={() => runBulkAction(moveTarget)}>
@@ -415,29 +419,27 @@ interface ArticleRowProps {
   onOpen: () => void;
   locations: Location[];
   categoryLabel: string;
-  availableLocationsToAdd: Location[];
+  availableLocationsToSet: Location[];
   quickAddOpen: boolean;
   quickAddLocationId: string;
   onOpenQuickAdd: () => void;
   onCloseQuickAdd: () => void;
   onQuickAddLocationChange: (locationId: string) => void;
   onQuickAddConfirm: () => void;
-  onRemoveChip: (locationId: string) => void;
-  /** Koppeling komt uit de centrale master → geen "×". */
-  isCentralChip: (locationId: string) => boolean;
+  /** Zet het artikel terug op "locatie onbekend". */
+  onClearLocation: () => void;
 }
 
 /**
  * Eén artikelrij (spec §3): checkbox voor bulkselectie, omschrijving/meta
- * (klikbaar naar het artikeldetail), en de compacte locatiechips + "+
- * Locatie" voor snelle, individuele locatiebediening zonder naar het detail
- * te moeten navigeren.
+ * (klikbaar naar het artikeldetail), en de locatiechip + "Locatie wijzigen"
+ * voor snelle, individuele locatiebediening zonder naar het detail te moeten
+ * navigeren. Een artikel heeft precies één locatie of geen: het kruisje op de
+ * chip zet het artikel terug op "locatie onbekend".
  *
- * AANNAME (gedocumenteerd): "+ Locatie" is bewust een inline uitklappaneel
+ * AANNAME (gedocumenteerd): het keuzepaneel is bewust een inline uitklappaneel
  * i.p.v. een écht zwevende (absoluut gepositioneerde) popover — dat is
- * betrouwbaarder op tablet. Een bestaande locatiechip "veranderen" gebeurt
- * door hem te verwijderen (×) en de gewenste locatie via "+ Locatie" opnieuw
- * toe te voegen — op bulkniveau bestaat "Verplaatsen naar" al voor dat doel.
+ * betrouwbaarder op tablet.
  */
 function ArticleRow({
   article,
@@ -446,15 +448,14 @@ function ArticleRow({
   onOpen,
   locations,
   categoryLabel,
-  availableLocationsToAdd,
+  availableLocationsToSet,
   quickAddOpen,
   quickAddLocationId,
   onOpenQuickAdd,
   onCloseQuickAdd,
   onQuickAddLocationChange,
   onQuickAddConfirm,
-  onRemoveChip,
-  isCentralChip,
+  onClearLocation,
 }: ArticleRowProps) {
   return (
     <div className={`article-row ${selected ? "article-row--selected" : ""}`}>
@@ -480,31 +481,30 @@ function ArticleRow({
         </button>
 
         <div className="filter-row">
+          {locations.length === 0 && <span className="screen-subtitle" style={{ margin: 0 }}>Locatie onbekend</span>}
           {locations.map((location) => (
             <span key={location.id} className="chip chip--active location-chip">
               <span>{location.name}</span>
-              {!isCentralChip(location.id) && (
-                <button
-                  type="button"
-                  className="location-chip__remove"
-                  aria-label={`${location.name} verwijderen van dit artikel`}
-                  onClick={() => onRemoveChip(location.id)}
-                >
-                  ×
-                </button>
-              )}
+              <button
+                type="button"
+                className="location-chip__remove"
+                aria-label={`${location.name} wissen: locatie onbekend`}
+                onClick={onClearLocation}
+              >
+                ×
+              </button>
             </span>
           ))}
           <button type="button" className="chip" onClick={quickAddOpen ? onCloseQuickAdd : onOpenQuickAdd}>
-            + Locatie
+            {locations.length > 0 ? "Locatie wijzigen" : "+ Locatie"}
           </button>
         </div>
 
         {quickAddOpen && (
           <div className="quick-add-panel">
-            {availableLocationsToAdd.length === 0 ? (
+            {availableLocationsToSet.length === 0 ? (
               <span className="screen-subtitle" style={{ margin: 0 }}>
-                Alle actieve locaties zijn al gekoppeld aan dit artikel.
+                Er is geen andere actieve locatie om te kiezen.
               </span>
             ) : (
               <>
@@ -515,7 +515,7 @@ function ArticleRow({
                   onChange={(e) => onQuickAddLocationChange(e.target.value)}
                 >
                   <option value="">Kies een locatie...</option>
-                  {availableLocationsToAdd.map((location) => (
+                  {availableLocationsToSet.map((location) => (
                     <option key={location.id} value={location.id}>
                       {location.name}
                     </option>
@@ -527,7 +527,7 @@ function ArticleRow({
                   disabled={!quickAddLocationId}
                   onClick={onQuickAddConfirm}
                 >
-                  Toevoegen
+                  Instellen
                 </BigButton>
               </>
             )}

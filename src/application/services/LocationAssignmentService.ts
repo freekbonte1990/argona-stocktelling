@@ -1,20 +1,19 @@
 import {
-  planAddLocation,
-  planMoveToLocation,
-  planRemoveLocation,
+  planClearLocations,
+  planNormalizeToSingleLocation,
+  planSetLocation,
 } from "../../domain/bulkLocationAssignment";
 import type { CountingRepository } from "../ports/CountingRepository";
 
 /**
- * Orchestreert bulk locatiebeheer vanuit het Artikels-overzicht (v0.2.1:
- * "locatie-toewijzing veel sneller maken" dan via
- * Artikel openen → dropdown → locatie toevoegen). De eigenlijke
+ * Orchestreert het beheer van de vaste locatie van artikelen. Elk artikel heeft
+ * precies één vaste locatie of geen ("Zonder locatie"). De eigenlijke
  * beslissingslogica staat puur en apart getest in
  * domain/bulkLocationAssignment.ts — deze service haalt enkel de huidige
- * koppelingen op (waar nodig) en schrijft het berekende resultaat weg.
+ * koppelingen op en schrijft het berekende resultaat weg.
  *
- * Ook gebruikt voor de "snelle locatiebediening" per artikelrij (spec §3):
- * dat is gewoon dezelfde bulk-actie met een array van één artikel-ID.
+ * Ook gebruikt voor de "snelle locatiebediening" per artikelrij: dat is
+ * gewoon dezelfde actie met een array van één artikel-ID.
  */
 export class LocationAssignmentService {
   private readonly repository: CountingRepository;
@@ -23,25 +22,34 @@ export class LocationAssignmentService {
     this.repository = repository;
   }
 
-  async addLocation(officeId: string, articleIds: string[], locationId: string): Promise<void> {
-    if (articleIds.length === 0) return;
-    const plan = planAddLocation(officeId, articleIds, locationId, new Date().toISOString());
-    await this.repository.saveArticleLocationAssignments(plan);
-  }
-
-  async removeLocation(officeId: string, articleIds: string[], locationId: string): Promise<void> {
+  /** Maakt `locationId` de enige vaste locatie van elk artikel (een eventuele andere locatie vervalt). */
+  async setLocation(officeId: string, articleIds: string[], locationId: string): Promise<void> {
     if (articleIds.length === 0) return;
     const existing = await this.repository.getArticleLocationAssignments(officeId);
-    const plan = planRemoveLocation(officeId, articleIds, locationId, existing, new Date().toISOString());
+    const plan = planSetLocation(officeId, articleIds, locationId, existing, new Date().toISOString());
     if (plan.length === 0) return;
     await this.repository.saveArticleLocationAssignments(plan);
   }
 
-  async moveToLocation(officeId: string, articleIds: string[], locationId: string): Promise<void> {
+  /** Zet de artikelen terug op "locatie onbekend" (geen vaste locatie). */
+  async clearLocation(officeId: string, articleIds: string[]): Promise<void> {
     if (articleIds.length === 0) return;
     const existing = await this.repository.getArticleLocationAssignments(officeId);
-    const plan = planMoveToLocation(officeId, articleIds, locationId, existing, new Date().toISOString());
+    const plan = planClearLocations(articleIds, existing, new Date().toISOString());
     if (plan.length === 0) return;
     await this.repository.saveArticleLocationAssignments(plan);
+  }
+
+  /**
+   * Herstelt de één-locatie-regel: artikelen met meerdere actieve locaties
+   * gaan terug naar "locatie onbekend". Geeft het aantal aangepaste artikelen
+   * terug (0 = niets te doen). Idempotent.
+   */
+  async normalizeToSingleLocation(officeId: string): Promise<number> {
+    const existing = await this.repository.getArticleLocationAssignments(officeId);
+    const { plan, articleIds } = planNormalizeToSingleLocation(existing, new Date().toISOString());
+    if (plan.length === 0) return 0;
+    await this.repository.saveArticleLocationAssignments(plan);
+    return articleIds.length;
   }
 }

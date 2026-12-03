@@ -40,7 +40,8 @@ export function NewArticleModal({ officeId, activeLocations, onClose, onCreated 
   const [supplier, setSupplier] = useState("");
   const [costPrice, setCostPrice] = useState("");
   const [comment, setComment] = useState("");
-  const [locationIds, setLocationIds] = useState<Set<string>>(new Set());
+  // Eén vaste locatie per artikel (leeg = onbekend).
+  const [locationId, setLocationId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -53,15 +54,6 @@ export function NewArticleModal({ officeId, activeLocations, onClose, onCreated 
   const categories: ProductCategory[] = activeProductCategoriesInOrder(useProductCategories() ?? []);
 
   const canSubmit = description.trim() !== "" && categoryId.trim() !== "" && unit.trim() !== "";
-
-  function toggleLocation(id: string) {
-    setLocationIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
 
   async function handleSubmit() {
     if (!canSubmit) return;
@@ -76,7 +68,7 @@ export function NewArticleModal({ officeId, activeLocations, onClose, onCreated 
         supplier: supplier.trim() || null,
         costPrice: costPrice.trim() === "" ? null : Number(costPrice),
         comment: comment.trim() || null,
-        locationIds: Array.from(locationIds),
+        locationId,
       });
       onCreated(article.id);
     } catch (err) {
@@ -162,14 +154,14 @@ export function NewArticleModal({ officeId, activeLocations, onClose, onCreated 
 
         {activeLocations.length > 0 && (
           <div className="form-field">
-            <span>Stocklocatie(s)</span>
+            <span>Stocklocatie (optioneel, één plek)</span>
             <div className="filter-row">
               {activeLocations.map((location) => (
                 <button
                   key={location.id}
                   type="button"
-                  className={`chip ${locationIds.has(location.id) ? "chip--active" : ""}`}
-                  onClick={() => toggleLocation(location.id)}
+                  className={`chip ${locationId === location.id ? "chip--active" : ""}`}
+                  onClick={() => setLocationId((current) => (current === location.id ? null : location.id))}
                 >
                   {location.name}
                 </button>

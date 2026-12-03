@@ -240,6 +240,14 @@ export class InMemoryCountingRepository implements CountingRepository {
   async getArticleLocationAssignments(officeId: string): Promise<ArticleLocationAssignment[]> {
     return Array.from(this.assignments.values()).filter((a) => a.officeId === officeId);
   }
+  async getArticleLocationAssignmentsForArticle(
+    officeId: string,
+    articleId: string,
+  ): Promise<ArticleLocationAssignment[]> {
+    return Array.from(this.assignments.values()).filter(
+      (a) => a.officeId === officeId && a.articleId === articleId,
+    );
+  }
 
   async getLocationSessionStatuses(sessionId: string): Promise<LocationSessionStatus[]> {
     return Array.from(this.locationSessionStatuses.values()).filter(

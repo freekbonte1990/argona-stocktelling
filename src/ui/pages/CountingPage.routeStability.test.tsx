@@ -180,11 +180,11 @@ describe("CountingPage — route/locatie blijft stabiel (v0.3-hotfix)", () => {
       expect(entry?.counted).toBe(true);
       expect(entry?.quantity).toBe(9);
     });
-    // Beide koppelingen blijven bestaan (spec: artikel op meerdere locaties) —
+    // Eén vaste locatie per artikel: het artikel verhuist naar Rek B (Rek A wordt inactief) —
     // en we zijn NOG STEEDS op Rek B, niet teruggestuurd naar Rek A of Home.
     const assignments = await countingRepository.getArticleLocationAssignments("office-1");
     expect(assignments.some((a) => a.articleId === articleM1.id && a.locationId === locA && a.active)).toBe(
-      true,
+      false,
     );
     expect(assignments.some((a) => a.articleId === articleM1.id && a.locationId === locB && a.active)).toBe(
       true,

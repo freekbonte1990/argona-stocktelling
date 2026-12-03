@@ -94,7 +94,7 @@ describe("CountingService", () => {
     expect(assignment?.active).toBe(true);
   });
 
-  it("een artikel kan aan meerdere locaties gekoppeld worden", async () => {
+  it("tellen op een andere plek verhuist het artikel mee: er blijft altijd één vaste locatie", async () => {
     await countingService.recordCount({
       session,
       articleId: "office-1:M2",
@@ -109,13 +109,30 @@ describe("CountingService", () => {
     });
     const assignments = await repository.getArticleLocationAssignments("office-1");
     const forM2 = assignments.filter((a) => a.articleId === "office-1:M2");
-    expect(forM2.map((a) => a.locationId).sort()).toEqual(
-      [office.locations[0].id, office.locations[1].id].sort(),
-    );
+    const active = forM2.filter((a) => a.active);
+    expect(active.map((a) => a.locationId)).toEqual([office.locations[1].id]);
+    // de oude koppeling blijft als inactief record bestaan
+    expect(forM2.find((a) => a.locationId === office.locations[0].id)?.active).toBe(false);
 
+    // de getelde aantallen op beide plekken blijven gewoon staan
     const entries = await repository.getCountEntries(session.id);
     const entriesForM2 = entries.filter((e) => e.articleId === "office-1:M2");
     expect(entriesForM2).toHaveLength(2);
+  });
+
+  it("opnieuw tellen op dezelfde plek houdt precies één actieve locatie", async () => {
+    for (const quantity of [1, 4]) {
+      await countingService.recordCount({
+        session,
+        articleId: "office-1:M2",
+        locationId: office.locations[0].id,
+        quantity,
+      });
+    }
+    const active = (await repository.getArticleLocationAssignments("office-1")).filter(
+      (a) => a.articleId === "office-1:M2" && a.active,
+    );
+    expect(active.map((a) => a.locationId)).toEqual([office.locations[0].id]);
   });
 
   describe("expliciet afwezig (v0.2.1 §5)", () => {

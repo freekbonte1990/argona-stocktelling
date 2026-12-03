@@ -1,101 +1,124 @@
 import { describe, expect, it } from "vitest";
-import { planAddLocation, planMoveToLocation, planRemoveLocation } from "./bulkLocationAssignment";
+import {
+  articleIdsWithMultipleLocations,
+  planClearLocations,
+  planNormalizeToSingleLocation,
+  planSetLocation,
+} from "./bulkLocationAssignment";
 import type { ArticleLocationAssignment } from "./types";
 
 const OFFICE = "office-1";
 const NOW = "2026-09-18T10:00:00.000Z";
 
 function makeAssignment(overrides: Partial<ArticleLocationAssignment>): ArticleLocationAssignment {
+  const articleId = overrides.articleId ?? "art";
+  const locationId = overrides.locationId ?? "loc";
   return {
-    id: "office-1:art:loc",
+    id: `${OFFICE}:${articleId}:${locationId}`,
     officeId: OFFICE,
-    articleId: "art",
-    locationId: "loc",
+    articleId,
+    locationId,
     active: true,
     lastSeenAt: "2026-01-01T00:00:00.000Z",
     ...overrides,
   };
 }
 
-describe("planAddLocation (v0.2.1 bulk locatiebeheer §2)", () => {
-  it("plant een actieve assignment voor elk geselecteerd artikel, voor de gekozen locatie", () => {
-    const plan = planAddLocation(OFFICE, ["A1", "A2"], "loc-1", NOW);
+describe("planSetLocation (één vaste locatie per artikel)", () => {
+  it("plant een actieve assignment voor elk geselecteerd artikel zonder bestaande locatie", () => {
+    const plan = planSetLocation(OFFICE, ["A1", "A2"], "loc-1", [], NOW);
     expect(plan).toHaveLength(2);
-    expect(plan.every((a) => a.active && a.locationId === "loc-1")).toBe(true);
+    expect(plan.every((a) => a.active && a.locationId === "loc-1" && a.lastSeenAt === NOW)).toBe(true);
     expect(plan.map((a) => a.articleId).sort()).toEqual(["A1", "A2"]);
     expect(plan[0].id).toBe(`${OFFICE}:A1:loc-1`);
   });
 
   it("dedupliceert artikel-ID's", () => {
-    const plan = planAddLocation(OFFICE, ["A1", "A1"], "loc-1", NOW);
+    expect(planSetLocation(OFFICE, ["A1", "A1"], "loc-1", [], NOW)).toHaveLength(1);
+  });
+
+  it("deactiveert elke andere actieve locatie van het artikel en activeert de nieuwe", () => {
+    const existing = [
+      makeAssignment({ articleId: "A1", locationId: "loc-1" }),
+      makeAssignment({ articleId: "A1", locationId: "loc-2" }),
+    ];
+    const plan = planSetLocation(OFFICE, ["A1"], "loc-3", existing, NOW);
+    const byLoc = new Map(plan.map((a) => [a.locationId, a]));
+    expect(byLoc.get("loc-1")?.active).toBe(false);
+    expect(byLoc.get("loc-2")?.active).toBe(false);
+    expect(byLoc.get("loc-3")?.active).toBe(true);
+  });
+
+  it("doet niets wanneer het artikel al enkel op die locatie staat", () => {
+    const existing = [makeAssignment({ articleId: "A1", locationId: "loc-1" })];
+    expect(planSetLocation(OFFICE, ["A1"], "loc-1", existing, NOW)).toEqual([]);
+  });
+
+  it("deactiveert een tweede actieve locatie ook wanneer het artikel al op de gekozen locatie staat", () => {
+    const existing = [
+      makeAssignment({ articleId: "A1", locationId: "loc-1" }),
+      makeAssignment({ articleId: "A1", locationId: "loc-2" }),
+    ];
+    const plan = planSetLocation(OFFICE, ["A1"], "loc-1", existing, NOW);
     expect(plan).toHaveLength(1);
+    expect(plan[0]).toMatchObject({ locationId: "loc-2", active: false });
+  });
+
+  it("heractiveert een eerder gedeactiveerde koppeling op dezelfde id", () => {
+    const existing = [makeAssignment({ articleId: "A1", locationId: "loc-1", active: false })];
+    const plan = planSetLocation(OFFICE, ["A1"], "loc-1", existing, NOW);
+    expect(plan).toHaveLength(1);
+    expect(plan[0]).toMatchObject({ id: `${OFFICE}:A1:loc-1`, active: true, lastSeenAt: NOW });
+  });
+
+  it("raakt andere artikelen niet", () => {
+    const existing = [makeAssignment({ articleId: "A2", locationId: "loc-1" })];
+    const plan = planSetLocation(OFFICE, ["A1"], "loc-2", existing, NOW);
+    expect(plan.every((a) => a.articleId === "A1")).toBe(true);
   });
 });
 
-describe("planRemoveLocation (v0.2.1 bulk locatiebeheer §2)", () => {
-  it("deactiveert enkel de gekozen locatie voor artikelen die daar een actieve koppeling hebben", () => {
+describe("planClearLocations (zet op onbekend)", () => {
+  it("deactiveert alle actieve locaties van de gekozen artikelen", () => {
     const existing = [
-      makeAssignment({ id: "office-1:A1:loc-1", articleId: "A1", locationId: "loc-1", active: true }),
-      // A1 heeft ook een tweede, andere locatie — die mag niet aangeraakt worden.
-      makeAssignment({ id: "office-1:A1:loc-2", articleId: "A1", locationId: "loc-2", active: true }),
+      makeAssignment({ articleId: "A1", locationId: "loc-1" }),
+      makeAssignment({ articleId: "A1", locationId: "loc-2" }),
+      makeAssignment({ articleId: "A2", locationId: "loc-1" }),
     ];
-    const plan = planRemoveLocation(OFFICE, ["A1"], "loc-1", existing, NOW);
-    expect(plan).toHaveLength(1);
-    expect(plan[0]).toMatchObject({ articleId: "A1", locationId: "loc-1", active: false, lastSeenAt: NOW });
-  });
-
-  it("laat een artikel zonder koppeling naar die locatie ongewijzigd (niets te plannen)", () => {
-    const existing = [
-      makeAssignment({ id: "office-1:A1:loc-2", articleId: "A1", locationId: "loc-2", active: true }),
-    ];
-    const plan = planRemoveLocation(OFFICE, ["A1"], "loc-1", existing, NOW);
-    expect(plan).toHaveLength(0);
-  });
-
-  it("raakt nooit een reeds inactieve koppeling opnieuw aan", () => {
-    const existing = [
-      makeAssignment({ id: "office-1:A1:loc-1", articleId: "A1", locationId: "loc-1", active: false }),
-    ];
-    const plan = planRemoveLocation(OFFICE, ["A1"], "loc-1", existing, NOW);
-    expect(plan).toHaveLength(0);
-  });
-});
-
-describe("planMoveToLocation (v0.2.1 bulk locatiebeheer §2)", () => {
-  it("vervangt de huidige actieve locatie(s) door de nieuwe, en behoudt historische entries niet als onderwerp van deze planning", () => {
-    const existing = [
-      makeAssignment({ id: "office-1:A1:loc-1", articleId: "A1", locationId: "loc-1", active: true }),
-    ];
-    const plan = planMoveToLocation(OFFICE, ["A1"], "loc-2", existing, NOW);
+    const plan = planClearLocations(["A1"], existing, NOW);
     expect(plan).toHaveLength(2);
-    const deactivated = plan.find((a) => a.locationId === "loc-1");
-    const activated = plan.find((a) => a.locationId === "loc-2");
-    expect(deactivated).toMatchObject({ active: false });
-    expect(activated).toMatchObject({ active: true, id: `${OFFICE}:A1:loc-2` });
+    expect(plan.every((a) => a.articleId === "A1" && !a.active && a.lastSeenAt === NOW)).toBe(true);
   });
 
-  it("verplaatst meerdere bestaande actieve locaties van hetzelfde artikel allemaal naar de nieuwe locatie", () => {
-    const existing = [
-      makeAssignment({ id: "office-1:A1:loc-1", articleId: "A1", locationId: "loc-1", active: true }),
-      makeAssignment({ id: "office-1:A1:loc-3", articleId: "A1", locationId: "loc-3", active: true }),
-    ];
-    const plan = planMoveToLocation(OFFICE, ["A1"], "loc-2", existing, NOW);
-    const deactivatedIds = plan.filter((a) => a.active === false).map((a) => a.locationId).sort();
-    expect(deactivatedIds).toEqual(["loc-1", "loc-3"]);
-    expect(plan.filter((a) => a.active === true)).toHaveLength(1);
+  it("slaat al inactieve koppelingen en artikelen zonder locatie over", () => {
+    const existing = [makeAssignment({ articleId: "A1", locationId: "loc-1", active: false })];
+    expect(planClearLocations(["A1", "A9"], existing, NOW)).toEqual([]);
+  });
+});
+
+describe("één-locatie-regel voor bestaande data", () => {
+  const existing = [
+    makeAssignment({ articleId: "A1", locationId: "loc-1" }),
+    makeAssignment({ articleId: "A1", locationId: "loc-2" }),
+    makeAssignment({ articleId: "A2", locationId: "loc-1" }),
+    makeAssignment({ articleId: "A3", locationId: "loc-1" }),
+    makeAssignment({ articleId: "A3", locationId: "loc-2", active: false }),
+  ];
+
+  it("vindt enkel artikelen met méér dan één ACTIEVE locatie", () => {
+    expect(articleIdsWithMultipleLocations(existing)).toEqual(["A1"]);
   });
 
-  it("is een no-op wanneer het artikel al enkel op de doellocatie actief staat", () => {
-    const existing = [
-      makeAssignment({ id: "office-1:A1:loc-2", articleId: "A1", locationId: "loc-2", active: true }),
-    ];
-    const plan = planMoveToLocation(OFFICE, ["A1"], "loc-2", existing, NOW);
-    expect(plan).toHaveLength(0);
+  it("zet die artikelen volledig terug op onbekend en raakt de rest niet", () => {
+    const { plan, articleIds } = planNormalizeToSingleLocation(existing, NOW);
+    expect(articleIds).toEqual(["A1"]);
+    expect(plan).toHaveLength(2);
+    expect(plan.every((a) => a.articleId === "A1" && !a.active)).toBe(true);
   });
 
-  it("een artikel zonder enige bestaande locatie krijgt gewoon de nieuwe locatie toegevoegd", () => {
-    const plan = planMoveToLocation(OFFICE, ["A1"], "loc-2", [], NOW);
-    expect(plan).toHaveLength(1);
-    expect(plan[0]).toMatchObject({ articleId: "A1", locationId: "loc-2", active: true });
+  it("is idempotent: na het toepassen is er niets meer te doen", () => {
+    const { plan } = planNormalizeToSingleLocation(existing, NOW);
+    const applied = existing.map((a) => plan.find((p) => p.id === a.id) ?? a);
+    expect(planNormalizeToSingleLocation(applied, NOW).plan).toEqual([]);
   });
 });

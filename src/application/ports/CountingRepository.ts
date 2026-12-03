@@ -246,6 +246,8 @@ export interface CountingRepository {
   /** Bulk-variant (v0.2.1 bulk locatiebeheer, Artikels-overzicht) — schrijft meerdere koppelingen in één keer. */
   saveArticleLocationAssignments(assignments: ArticleLocationAssignment[]): Promise<void>;
   getArticleLocationAssignments(officeId: string): Promise<ArticleLocationAssignment[]>;
+  /** Alle koppelingen (actief en inactief) van één artikel — goedkoop genoeg om bij elke telling te gebruiken. */
+  getArticleLocationAssignmentsForArticle(officeId: string, articleId: string): Promise<ArticleLocationAssignment[]>;
 
   /**
    * Status per (sessie, locatie) — spec v0.2.1 §4: OPEN/COMPLETED, met

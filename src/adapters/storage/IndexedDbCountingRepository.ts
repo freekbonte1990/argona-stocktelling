@@ -341,6 +341,14 @@ export class IndexedDbCountingRepository implements CountingRepository {
     return this.db.assignments.where("officeId").equals(officeId).toArray();
   }
 
+  async getArticleLocationAssignmentsForArticle(
+    officeId: string,
+    articleId: string,
+  ): Promise<ArticleLocationAssignment[]> {
+    const rows = await this.db.assignments.where("articleId").equals(articleId).toArray();
+    return rows.filter((a) => a.officeId === officeId);
+  }
+
   async getLocationSessionStatuses(sessionId: string): Promise<LocationSessionStatus[]> {
     return this.db.locationSessionStatuses.where("sessionId").equals(sessionId).toArray();
   }

@@ -166,14 +166,13 @@ describe("Artikeldetail — centraal beheerd artikel", () => {
 });
 
 describe("Artikels — bulkacties", () => {
-  it("bulk 'Productgamma wijzigen', 'Assortiment wijzigen', 'Verplaatsen naar' en 'Locatie verwijderen' zijn verborgen; 'Locatie toevoegen' blijft", async () => {
+  it("bulk 'Productgamma wijzigen' en 'Assortiment wijzigen' zijn verborgen; de locatieacties 'Locatie instellen' en 'Zet op onbekend' blijven", async () => {
     const user = userEvent.setup();
     render(<ArticlesPage officeId="damme" onOpenArticle={() => {}} />);
     await waitFor(() => expect(screen.queryByText("Bezig met laden...")).not.toBeInTheDocument());
     await user.click(await screen.findByRole("checkbox", { name: "Selecteer alle gefilterde artikelen" }));
-    const bar = (await screen.findByRole("button", { name: "Locatie toevoegen" })).parentElement as HTMLElement;
-    expect(within(bar).queryByRole("button", { name: /Verplaatsen naar/ })).not.toBeInTheDocument();
-    expect(within(bar).queryByRole("button", { name: "Locatie verwijderen" })).not.toBeInTheDocument();
+    const bar = (await screen.findByRole("button", { name: "Locatie instellen" })).parentElement as HTMLElement;
+    expect(within(bar).getByRole("button", { name: "Zet op onbekend" })).toBeInTheDocument();
     expect(within(bar).queryByRole("button", { name: "Productgamma wijzigen" })).not.toBeInTheDocument();
     expect(within(bar).queryByRole("button", { name: "Assortiment wijzigen" })).not.toBeInTheDocument();
   });

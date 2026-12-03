@@ -506,11 +506,11 @@ describe("CountingPage — 'Bestaand artikel opzoeken' doorzoekt écht het hele 
       expect(entry?.counted).toBe(true);
       expect(entry?.quantity).toBe(6);
     });
-    // Beide koppelingen (Rek 3 + Rek 1) blijven bestaan (spec: meerdere locaties toegestaan).
+    // Eén vaste locatie per artikel: het artikel verhuist van Rek 3 naar Rek 1.
     const assignments = await countingRepository.getArticleLocationAssignments(officeId);
     expect(
       assignments.some((a) => a.articleId === articleRek3.id && a.locationId === loc3 && a.active),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       assignments.some((a) => a.articleId === articleRek3.id && a.locationId === loc1 && a.active),
     ).toBe(true);

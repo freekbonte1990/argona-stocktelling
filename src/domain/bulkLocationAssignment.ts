@@ -1,19 +1,20 @@
 import type { ArticleLocationAssignment } from "./types";
 
 /**
- * Pure planningslogica voor bulk locatiebeheer vanuit het Artikels-overzicht
- * (v0.2.1: "locatie-toewijzing veel sneller maken" — vooraf indelen,
- * correcties, verhuis/herorganisatie, zonder telkens de artikeldetailpagina
- * te moeten openen). Berekent enkel WELKE `ArticleLocationAssignment`-rijen
- * geschreven moeten worden; schrijft zelf niets weg (zie
- * application/services/LocationAssignmentService.ts voor de orchestratie).
+ * Pure planningslogica voor het beheer van de vaste locatie van een artikel
+ * (Artikels-overzicht, artikeldetail, tellen). Berekent enkel WELKE
+ * `ArticleLocationAssignment`-rijen geschreven moeten worden; schrijft zelf
+ * niets weg (zie application/services/LocationAssignmentService.ts).
+ *
+ * REGEL: elk artikel heeft precies ÉÉN vaste locatie, of geen ("Zonder
+ * locatie" / onbekend). Een artikel kan dus niet langer op meerdere plaatsen
+ * tegelijk liggen. Historische tellingen kunnen wel nog aantallen op meerdere
+ * locaties hebben (dat zijn `CountEntry`'s, geen koppelingen) en blijven ongewijzigd.
  *
  * Veiligheid (spec §9): deze functies raken NOOIT `CountEntry`'s of
- * voorraadhoeveelheden — enkel `ArticleLocationAssignment`. En net als het
- * bestaande "zacht verwijderen"-patroon (domain/locations.ts) wordt een
- * koppeling nooit hard verwijderd, enkel `active` aan/uit gezet: historische
- * tellingen blijven altijd geldig, want die verwijzen naar `Location.id`,
- * nooit naar de assignment zelf.
+ * voorraadhoeveelheden — enkel `ArticleLocationAssignment`. Een koppeling
+ * wordt nooit hard verwijderd, enkel `active` aan/uit gezet ("zacht
+ * verwijderen", zie domain/locations.ts).
  */
 
 function assignmentId(officeId: string, articleId: string, locationId: string): string {
@@ -21,60 +22,12 @@ function assignmentId(officeId: string, articleId: string, locationId: string): 
 }
 
 /**
- * "Locatie toevoegen": voegt `locationId` toe aan elk artikel in
- * `articleIds`, zonder de bestaande koppelingen van die artikelen te raken
- * (spec §2: "Bestaande locaties blijven behouden") — dit schrijft enkel de
- * nieuwe koppeling, andere assignments van diezelfde artikelen blijven
- * ongewijzigd omdat ze hier niet in de planning voorkomen.
+ * "Locatie instellen": maakt `newLocationId` de ENIGE actieve locatie van elk
+ * artikel in `articleIds`. Een andere actieve locatie van hetzelfde artikel
+ * wordt gedeactiveerd (niet behouden); staat het artikel al enkel op de
+ * nieuwe locatie, dan verandert er niets.
  */
-export function planAddLocation(
-  officeId: string,
-  articleIds: string[],
-  locationId: string,
-  now: string,
-): ArticleLocationAssignment[] {
-  return Array.from(new Set(articleIds)).map((articleId) => ({
-    id: assignmentId(officeId, articleId, locationId),
-    officeId,
-    articleId,
-    locationId,
-    active: true,
-    lastSeenAt: now,
-  }));
-}
-
-/**
- * "Locatie verwijderen": deactiveert enkel de gekozen locatie voor de
- * geselecteerde artikelen (spec §2). Een artikel dat daar toch geen actieve
- * koppeling naar had, blijft gewoon ongewijzigd — er is dan niets te
- * schrijven voor dat artikel.
- */
-export function planRemoveLocation(
-  officeId: string,
-  articleIds: string[],
-  locationId: string,
-  existingAssignments: ArticleLocationAssignment[],
-  now: string,
-): ArticleLocationAssignment[] {
-  const existingById = new Map(existingAssignments.map((a) => [a.id, a]));
-  const plan: ArticleLocationAssignment[] = [];
-  for (const articleId of new Set(articleIds)) {
-    const existing = existingById.get(assignmentId(officeId, articleId, locationId));
-    if (existing?.active) {
-      plan.push({ ...existing, active: false, lastSeenAt: now });
-    }
-  }
-  return plan;
-}
-
-/**
- * "Verplaatsen naar": vervangt de huidige ACTIEVE locatie(s) van elk
- * geselecteerd artikel door `newLocationId` — bewust een andere actie dan
- * "toevoegen" (spec §2): de oude verwachte locatie(s) worden gedeactiveerd,
- * niet behouden. Historische tellingen blijven volledig intact, want dit
- * raakt enkel `ArticleLocationAssignment`, nooit `CountEntry`.
- */
-export function planMoveToLocation(
+export function planSetLocation(
   officeId: string,
   articleIds: string[],
   newLocationId: string,
@@ -87,14 +40,17 @@ export function planMoveToLocation(
     let alreadyAtNewLocation = false;
     for (const assignment of currentActive) {
       if (assignment.locationId === newLocationId) {
-        // Al actief op de nieuwe locatie: niets aan te passen, gewoon actief laten.
         alreadyAtNewLocation = true;
         continue;
       }
       plan.push({ ...assignment, active: false, lastSeenAt: now });
     }
     if (!alreadyAtNewLocation) {
+      const previous = existingAssignments.find(
+        (a) => a.id === assignmentId(officeId, articleId, newLocationId),
+      );
       plan.push({
+        ...(previous ?? {}),
         id: assignmentId(officeId, articleId, newLocationId),
         officeId,
         articleId,
@@ -105,4 +61,45 @@ export function planMoveToLocation(
     }
   }
   return plan;
+}
+
+/**
+ * "Zet op onbekend": deactiveert elke actieve locatie van de artikelen in
+ * `articleIds`, zodat ze terug in "Zonder locatie" staan.
+ */
+export function planClearLocations(
+  articleIds: string[],
+  existingAssignments: ArticleLocationAssignment[],
+  now: string,
+): ArticleLocationAssignment[] {
+  const wanted = new Set(articleIds);
+  return existingAssignments
+    .filter((a) => a.active && wanted.has(a.articleId))
+    .map((a) => ({ ...a, active: false, lastSeenAt: now }));
+}
+
+/** Artikel-IDs met méér dan één ACTIEVE locatie (niet toegestaan sinds de één-locatie-regel). */
+export function articleIdsWithMultipleLocations(assignments: ArticleLocationAssignment[]): string[] {
+  const activeCount = new Map<string, number>();
+  for (const a of assignments) {
+    if (a.active) activeCount.set(a.articleId, (activeCount.get(a.articleId) ?? 0) + 1);
+  }
+  return Array.from(activeCount.entries())
+    .filter(([, count]) => count > 1)
+    .map(([articleId]) => articleId);
+}
+
+/**
+ * Herstelt de één-locatie-regel voor bestaande data (en voor data die van
+ * buiten komt: centrale master, Excel-import, een ander toestel): elk artikel
+ * met meerdere actieve locaties gaat terug naar "Zonder locatie" — er wordt
+ * dus niet gegokt welke plek de juiste is. Idempotent: zonder overtreders is
+ * het plan leeg.
+ */
+export function planNormalizeToSingleLocation(
+  assignments: ArticleLocationAssignment[],
+  now: string,
+): { plan: ArticleLocationAssignment[]; articleIds: string[] } {
+  const articleIds = articleIdsWithMultipleLocations(assignments);
+  return { plan: planClearLocations(articleIds, assignments, now), articleIds };
 }

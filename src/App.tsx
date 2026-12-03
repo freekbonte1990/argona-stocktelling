@@ -18,6 +18,7 @@ import { ArticlesPage } from "./ui/pages/ArticlesPage";
 import { ArticleDetailPage } from "./ui/pages/ArticleDetailPage";
 import { SettingsPage } from "./ui/pages/SettingsPage";
 import { useOffice, useSession } from "./ui/hooks/useLiveData";
+import { useSingleLocationGuard } from "./ui/hooks/useSingleLocationGuard";
 import { centralDataSyncService, countSessionService, countingRepository } from "./application/container";
 
 type Route =
@@ -200,6 +201,12 @@ export default function App() {
     void centralDataSyncService.syncOffice(homeOfficeId);
   }, [homeOfficeId]);
 
+  // Eén vaste locatie per artikel: artikelen met meerdere actieve locaties (oude data of data
+  // van buiten) gaan terug naar "locatie onbekend", met een melding.
+  const guardOfficeId =
+    route && "officeId" in route && typeof route.officeId === "string" ? route.officeId : undefined;
+  const locationGuard = useSingleLocationGuard(guardOfficeId);
+
   // v0.3-hotfix: elke navigatie meteen bewaren, zodat een onverwachte
   // herlaad (zie hierboven) je exact terugbrengt naar dezelfde route.
   useEffect(() => {
@@ -214,6 +221,17 @@ export default function App() {
     <div className="app-shell">
       <RouteHeader route={route} onNavigate={setRoute} />
       <SyncStatusBar />
+      {locationGuard.resetCount > 0 && (
+        <div className="info-banner" role="status">
+          <span>
+            {locationGuard.resetCount} artikel(en) stonden op meerdere locaties en zijn op "locatie onbekend" gezet.
+            Geef ze een vaste plek via "Zonder locatie".
+          </span>
+          <button type="button" className="chip" onClick={locationGuard.dismiss}>
+            OK
+          </button>
+        </div>
+      )}
       <main className="app-main">
         <RouteBody route={route} onNavigate={setRoute} />
       </main>

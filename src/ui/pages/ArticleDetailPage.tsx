@@ -12,7 +12,7 @@ import {
 } from "../../domain/productCategory";
 import { getStockClassification, STOCK_CLASSIFICATION_LABELS } from "../../domain/stockClassification";
 import type { ArticleCountFrequency, StockClassification } from "../../domain/types";
-import { countingRepository, productCategoryService } from "../../application/container";
+import { countingRepository, locationAssignmentService, productCategoryService } from "../../application/container";
 import { BigButton } from "../components/BigButton";
 import { SimpleLineChart } from "../components/SimpleLineChart";
 import type { SimpleLineChartPoint } from "../components/SimpleLineChart";
@@ -265,30 +265,29 @@ export function ArticleDetailPage({ officeId, articleId }: ArticleDetailPageProp
   const locationById = new Map(office.locations.map((l) => [l.id, l]));
   const activeAssignments = assignments.filter((a) => a.active && a.articleId === articleId);
   const assignedLocationIds = new Set(activeAssignments.map((a) => a.locationId));
-  const availableLocationsToAdd = activeLocationsInOrder(office).filter(
+  const availableLocationsToSet = activeLocationsInOrder(office).filter(
     (l) => !assignedLocationIds.has(l.id),
   );
 
-  async function saveAssignment(locationId: string, active: boolean) {
+  // Eén vaste locatie per artikel: instellen vervangt de huidige, wissen zet het artikel op "onbekend".
+  async function handleSetLocation() {
+    if (!addingLocationId) return;
     setError(null);
     try {
-      await countingRepository.saveArticleLocationAssignment({
-        id: `${officeId}:${articleId}:${locationId}`,
-        officeId,
-        articleId,
-        locationId,
-        active,
-        lastSeenAt: new Date().toISOString(),
-      });
+      await locationAssignmentService.setLocation(officeId, [articleId], addingLocationId);
+      setAddingLocationId("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Onbekende fout.");
     }
   }
 
-  async function handleAddLocation() {
-    if (!addingLocationId) return;
-    await saveAssignment(addingLocationId, true);
-    setAddingLocationId("");
+  async function handleClearLocation() {
+    setError(null);
+    try {
+      await locationAssignmentService.clearLocation(officeId, [articleId]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Onbekende fout.");
+    }
   }
 
   // Enkel punten met een gekende voorraad kunnen getekend worden (een
@@ -566,25 +565,25 @@ export function ArticleDetailPage({ officeId, articleId }: ArticleDetailPageProp
       </div>
 
       <div className="card stack">
-        <h2 style={{ margin: 0 }}>Locaties</h2>
+        <h2 style={{ margin: 0 }}>Locatie</h2>
         <p className="screen-subtitle" style={{ margin: 0 }}>
-          Verwachte stocklocaties voor dit artikel. Een artikel mag op meerdere locaties liggen.
+          Vaste stocklocatie van dit artikel. Een artikel heeft precies één locatie, of geen (onbekend).
         </p>
         <div className="stack stack--tight">
           {activeAssignments.length === 0 && (
-            <p className="empty-state">Nog geen vaste locatie gekoppeld aan dit artikel.</p>
+            <p className="empty-state">Locatie onbekend: dit artikel heeft nog geen vaste locatie.</p>
           )}
           {activeAssignments.map((assignment) => (
             <div key={assignment.locationId} className="filter-row" style={{ justifyContent: "space-between" }}>
               <span className="chip chip--active">{locationById.get(assignment.locationId)?.name ?? assignment.locationId}</span>
-              <button type="button" className="chip" onClick={() => saveAssignment(assignment.locationId, false)}>
-                Verwijderen
+              <button type="button" className="chip" onClick={handleClearLocation}>
+                Zet op onbekend
               </button>
             </div>
           ))}
         </div>
 
-        {availableLocationsToAdd.length > 0 && (
+        {availableLocationsToSet.length > 0 && (
           <div className="stack stack--tight stack--row">
             <select
               className="search-input"
@@ -593,14 +592,14 @@ export function ArticleDetailPage({ officeId, articleId }: ArticleDetailPageProp
               onChange={(e) => setAddingLocationId(e.target.value)}
             >
               <option value="">Kies een locatie...</option>
-              {availableLocationsToAdd.map((location) => (
+              {availableLocationsToSet.map((location) => (
                 <option key={location.id} value={location.id}>
                   {location.name}
                 </option>
               ))}
             </select>
-            <BigButton variant="secondary" style={{ width: "auto" }} onClick={handleAddLocation}>
-              + Toevoegen
+            <BigButton variant="secondary" style={{ width: "auto" }} onClick={handleSetLocation}>
+              {activeAssignments.length > 0 ? "Wijzigen" : "Instellen"}
             </BigButton>
           </div>
         )}

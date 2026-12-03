@@ -128,17 +128,28 @@ describe("NewArticleService", () => {
       expect(second.articleNumber).toBe("TMP-DAM-0002");
     });
 
-    it("kan meteen aan meerdere stocklocaties gekoppeld worden", async () => {
+    it("kan meteen aan één stocklocatie gekoppeld worden", async () => {
       const article = await newArticleService.createArticle("office-1", {
-        description: "Multi-locatie artikel",
+        description: "Artikel met locatie",
         categoryId: groepCategoryId,
         unit: "stuk",
         countPeriod: "MONTHLY",
-        locationIds: ["office-1:loc-1", "office-1:loc-2"],
+        locationId: "office-1:loc-1",
       });
       const assignments = await repository.getArticleLocationAssignments("office-1");
       const active = assignments.filter((a) => a.articleId === article.id && a.active);
-      expect(active.map((a) => a.locationId).sort()).toEqual(["office-1:loc-1", "office-1:loc-2"]);
+      expect(active.map((a) => a.locationId)).toEqual(["office-1:loc-1"]);
+    });
+
+    it("zonder locatie blijft het nieuwe artikel op 'locatie onbekend'", async () => {
+      const article = await newArticleService.createArticle("office-1", {
+        description: "Artikel zonder locatie",
+        categoryId: groepCategoryId,
+        unit: "stuk",
+        countPeriod: "MONTHLY",
+      });
+      const assignments = await repository.getArticleLocationAssignments("office-1");
+      expect(assignments.filter((a) => a.articleId === article.id && a.active)).toEqual([]);
     });
 
     it("een lege categoryId wordt geweigerd", async () => {

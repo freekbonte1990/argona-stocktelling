@@ -183,9 +183,13 @@ describe("Instellingen — opgeschoond", () => {
     await bootstrap();
     const { container } = render(<SettingsPage officeId="lokeren" />);
     await screen.findByText("Stocklocaties");
+    // Het gamma "Lampen" bevat A2; ongebruikte gamma's (0 artikels) staan niet in de lijst.
+    await waitFor(() => {
+      const names = Array.from(container.querySelectorAll(".location-settings-row__name")).map((n) => n.textContent);
+      expect(names).toContain("Kabels");
+    });
     const clone = container.cloneNode(true) as HTMLElement;
     clone.querySelector("details.advanced-settings")?.remove();
-    // Het gamma "Lampen" bevat A2; ongebruikte gamma's (0 artikels) staan niet in de lijst.
     const rows = Array.from(clone.querySelectorAll(".location-settings-row__name")).map((n) => n.textContent);
     expect(rows).toContain("Kabels");
     expect(clone.textContent).not.toMatch(/\b0 artikel/);
@@ -193,20 +197,20 @@ describe("Instellingen — opgeschoond", () => {
 });
 
 describe("Artikels — locatiechips", () => {
-  it("centraal aangeleverde koppelingen hebben geen ×; lokaal geleerde koppelingen blijven verwijderbaar", async () => {
+  it("een artikel heeft één locatie: een centrale koppeling vervangen kan, en het × zet het artikel op onbekend", async () => {
     const user = userEvent.setup();
     const first = render(<App />);
     await user.click(await screen.findByRole("button", { name: "Lokeren" }));
     await screen.findByText("Vorige tellingen (8)");
     first.unmount();
 
-    // A1 is centraal gekoppeld aan loc-1; leer lokaal ook loc-2.
-    await locationAssignmentService.addLocation("lokeren", ["lokeren:A1"], "lokeren:loc-2");
+    // A1 is centraal gekoppeld aan loc-1; stel lokaal loc-2 in: dat vervangt loc-1.
+    await locationAssignmentService.setLocation("lokeren", ["lokeren:A1"], "lokeren:loc-2");
     render(<ArticlesPage officeId="lokeren" onOpenArticle={() => {}} />);
     await screen.findByText(/Centraal artikel A1/);
     await waitFor(() => expect(screen.getAllByText("Bestelwagen").length).toBeGreaterThan(0));
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Magazijn verwijderen van dit artikel" })).toBeNull());
-    expect(await screen.findByRole("button", { name: "Bestelwagen verwijderen van dit artikel" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Magazijn wissen: locatie onbekend" })).toBeNull());
+    expect((await screen.findAllByRole("button", { name: "Bestelwagen wissen: locatie onbekend" })).length).toBeGreaterThan(0);
     // "+ Nieuw artikel" blijft beschikbaar (maar discreet).
     expect(screen.getByRole("button", { name: "+ Nieuw artikel" })).toHaveClass("chip");
   });

@@ -30,8 +30,8 @@ interface NewArticleCoreInput {
 
 /** Part 3A: "+ Nieuw artikel" vanuit het Artikels-overzicht. */
 export interface NewArticleInput extends NewArticleCoreInput {
-  /** Eén of meerdere stocklocaties waaraan het artikel meteen gekoppeld wordt (optioneel). */
-  locationIds?: string[];
+  /** De ene stocklocatie waaraan het artikel meteen gekoppeld wordt; leeg = locatie onbekend. */
+  locationId?: string | null;
 }
 
 /** Part 3B: "+ Nieuw artikel gevonden" vanuit een lopende telling. */
@@ -115,8 +115,8 @@ export class NewArticleService {
   async createArticle(officeId: string, input: NewArticleInput): Promise<Article> {
     const article = await this.buildNewArticle(officeId, input);
     await this.repository.saveArticles([article]);
-    for (const locationId of input.locationIds ?? []) {
-      await this.locationAssignmentService.addLocation(officeId, [article.id], locationId);
+    if (input.locationId) {
+      await this.locationAssignmentService.setLocation(officeId, [article.id], input.locationId);
     }
     return article;
   }
@@ -148,7 +148,7 @@ export class NewArticleService {
     assertValidQuantity(input.quantity);
     const article = await this.buildNewArticle(session.officeId, input);
     await this.repository.saveArticles([article]);
-    await this.locationAssignmentService.addLocation(session.officeId, [article.id], locationId);
+    await this.locationAssignmentService.setLocation(session.officeId, [article.id], locationId);
     await this.countingService.recordCount({
       session,
       articleId: article.id,

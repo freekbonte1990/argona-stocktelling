@@ -56,14 +56,25 @@ export class CountingService {
       resolution: "COUNTED",
     };
     await this.repository.saveCountEntry(entry);
-    await this.repository.saveArticleLocationAssignment({
-      id: `${session.officeId}:${articleId}:${locationId}`,
-      officeId: session.officeId,
-      articleId,
-      locationId,
-      active: true,
-      lastSeenAt: entry.countedAt as string,
-    });
+    // Eén vaste locatie per artikel: wie telt op een andere plek dan de bekende,
+    // verhuist het artikel mee. De koppeling met een eventuele vorige locatie
+    // wordt gedeactiveerd; de getelde aantallen (CountEntry's) blijven staan.
+    const countedAt = entry.countedAt as string;
+    const existing = await this.repository.getArticleLocationAssignmentsForArticle(session.officeId, articleId);
+    const deactivated = existing
+      .filter((a) => a.active && a.locationId !== locationId)
+      .map((a) => ({ ...a, active: false, lastSeenAt: countedAt }));
+    await this.repository.saveArticleLocationAssignments([
+      ...deactivated,
+      {
+        id: `${session.officeId}:${articleId}:${locationId}`,
+        officeId: session.officeId,
+        articleId,
+        locationId,
+        active: true,
+        lastSeenAt: countedAt,
+      },
+    ]);
     return entry;
   }
 

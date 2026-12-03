@@ -6,7 +6,7 @@ import { InMemoryCountingRepository } from "./InMemoryCountingRepository";
 import type { Article, CountSession, Office } from "../../domain/types";
 
 /**
- * v0.2.1 bulk locatiebeheer §7-10: dit dekt de orchestratielaag
+ * v0.2.1 bulk locatiebeheer §7-10 (nu met één vaste locatie per artikel): dit dekt de orchestratielaag
  * (repository lezen/schrijven) rond de pure planning in
  * domain/bulkLocationAssignment.test.ts, en vooral de veiligheidseis van
  * spec §9: bulk locatiebeheer mag NOOIT CountEntry's, afgeronde tellingen
@@ -63,51 +63,86 @@ describe("LocationAssignmentService", () => {
     session = await sessionService.startSession("office-1", "MONTHLY");
   });
 
-  it("meerdere artikels selecteren en 'Locatie toevoegen' koppelt de locatie aan elk van hen", async () => {
-    await locationAssignmentService.addLocation("office-1", ["office-1:A1", "office-1:A2"], "office-1:loc-1");
-
+  async function activeLocationIds(articleId: string): Promise<string[]> {
     const assignments = await repository.getArticleLocationAssignments("office-1");
-    const activeForLoc1 = assignments.filter((a) => a.locationId === "office-1:loc-1" && a.active);
-    expect(activeForLoc1.map((a) => a.articleId).sort()).toEqual(["office-1:A1", "office-1:A2"]);
+    return assignments
+      .filter((a) => a.articleId === articleId && a.active)
+      .map((a) => a.locationId)
+      .sort();
+  }
+
+  it("setLocation koppelt de locatie aan elk geselecteerd artikel", async () => {
+    await locationAssignmentService.setLocation("office-1", ["office-1:A1", "office-1:A2"], "office-1:loc-1");
+
+    expect(await activeLocationIds("office-1:A1")).toEqual(["office-1:loc-1"]);
+    expect(await activeLocationIds("office-1:A2")).toEqual(["office-1:loc-1"]);
+    expect(await activeLocationIds("office-1:A3")).toEqual([]);
   });
 
-  it("bestaande tweede locatie blijft behouden bij 'Locatie toevoegen'", async () => {
-    await locationAssignmentService.addLocation("office-1", ["office-1:A1"], "office-1:loc-1");
-    await locationAssignmentService.addLocation("office-1", ["office-1:A1"], "office-1:loc-2");
+  it("een artikel heeft altijd maar één locatie: een tweede locatie instellen vervangt de eerste", async () => {
+    await locationAssignmentService.setLocation("office-1", ["office-1:A1"], "office-1:loc-1");
+    await locationAssignmentService.setLocation("office-1", ["office-1:A1"], "office-1:loc-2");
 
-    const assignments = await repository.getArticleLocationAssignments("office-1");
-    const activeForA1 = assignments.filter((a) => a.articleId === "office-1:A1" && a.active);
-    expect(activeForA1.map((a) => a.locationId).sort()).toEqual(["office-1:loc-1", "office-1:loc-2"]);
+    expect(await activeLocationIds("office-1:A1")).toEqual(["office-1:loc-2"]);
+    // de oude koppeling blijft als inactief record bestaan (zacht verwijderen)
+    const old = (await repository.getArticleLocationAssignments("office-1")).find(
+      (a) => a.id === "office-1:office-1:A1:office-1:loc-1",
+    );
+    expect(old?.active).toBe(false);
   });
 
-  it("'Locatie verwijderen' verwijdert enkel de gekozen locatie, andere koppelingen van hetzelfde artikel blijven staan", async () => {
-    await locationAssignmentService.addLocation("office-1", ["office-1:A1"], "office-1:loc-1");
-    await locationAssignmentService.addLocation("office-1", ["office-1:A1"], "office-1:loc-2");
-
-    await locationAssignmentService.removeLocation("office-1", ["office-1:A1"], "office-1:loc-1");
-
-    const assignments = await repository.getArticleLocationAssignments("office-1");
-    const forA1 = assignments.filter((a) => a.articleId === "office-1:A1");
-    const loc1 = forA1.find((a) => a.locationId === "office-1:loc-1");
-    const loc2 = forA1.find((a) => a.locationId === "office-1:loc-2");
-    expect(loc1?.active).toBe(false);
-    expect(loc2?.active).toBe(true);
+  it("dezelfde locatie opnieuw instellen laat het artikel actief op die ene locatie", async () => {
+    await locationAssignmentService.setLocation("office-1", ["office-1:A1"], "office-1:loc-1");
+    await locationAssignmentService.setLocation("office-1", ["office-1:A1"], "office-1:loc-1");
+    expect(await activeLocationIds("office-1:A1")).toEqual(["office-1:loc-1"]);
   });
 
-  it("'Verplaatsen naar' vervangt de huidige actieve locatie(s) van de geselecteerde artikels", async () => {
-    await locationAssignmentService.addLocation("office-1", ["office-1:A1", "office-1:A2"], "office-1:loc-1");
+  it("clearLocation zet de artikelen terug op onbekend en laat andere artikelen met rust", async () => {
+    await locationAssignmentService.setLocation(
+      "office-1",
+      ["office-1:A1", "office-1:A2", "office-1:A3"],
+      "office-1:loc-1",
+    );
 
-    await locationAssignmentService.moveToLocation("office-1", ["office-1:A1", "office-1:A2"], "office-1:loc-3");
+    await locationAssignmentService.clearLocation("office-1", ["office-1:A1", "office-1:A2"]);
 
-    const assignments = await repository.getArticleLocationAssignments("office-1");
-    for (const articleId of ["office-1:A1", "office-1:A2"]) {
-      const forArticle = assignments.filter((a) => a.articleId === articleId);
-      expect(forArticle.find((a) => a.locationId === "office-1:loc-1")?.active).toBe(false);
-      expect(forArticle.find((a) => a.locationId === "office-1:loc-3")?.active).toBe(true);
-    }
+    expect(await activeLocationIds("office-1:A1")).toEqual([]);
+    expect(await activeLocationIds("office-1:A2")).toEqual([]);
+    expect(await activeLocationIds("office-1:A3")).toEqual(["office-1:loc-1"]);
   });
 
-  it("bulk locatiebeheer (toevoegen/verwijderen/verplaatsen) wijzigt nooit bestaande CountEntry's (spec §9)", async () => {
+  it("alle artikelen terug naar onbekend (alles geselecteerd)", async () => {
+    const all = ["office-1:A1", "office-1:A2", "office-1:A3"];
+    await locationAssignmentService.setLocation("office-1", all, "office-1:loc-2");
+    await locationAssignmentService.clearLocation("office-1", all);
+    for (const id of all) expect(await activeLocationIds(id)).toEqual([]);
+  });
+
+  it("normalizeToSingleLocation zet artikelen met meerdere actieve locaties terug op onbekend en laat de rest staan", async () => {
+    const now = "2026-12-03T10:00:00.000Z";
+    const assignment = (articleId: string, locationId: string) => ({
+      id: `office-1:${articleId}:${locationId}`,
+      officeId: "office-1",
+      articleId,
+      locationId,
+      active: true,
+      lastSeenAt: now,
+    });
+    await repository.saveArticleLocationAssignments([
+      assignment("office-1:A1", "office-1:loc-1"),
+      assignment("office-1:A1", "office-1:loc-2"), // overtreder
+      assignment("office-1:A2", "office-1:loc-3"), // correct
+    ]);
+
+    expect(await locationAssignmentService.normalizeToSingleLocation("office-1")).toBe(1);
+
+    expect(await activeLocationIds("office-1:A1")).toEqual([]);
+    expect(await activeLocationIds("office-1:A2")).toEqual(["office-1:loc-3"]);
+    // idempotent: een tweede keer is er niets meer te doen
+    expect(await locationAssignmentService.normalizeToSingleLocation("office-1")).toBe(0);
+  });
+
+  it("locatiebeheer (instellen/onbekend/normaliseren) wijzigt nooit bestaande CountEntry's (spec §9)", async () => {
     const entry = await countingService.recordCount({
       session,
       articleId: "office-1:A1",
@@ -115,23 +150,14 @@ describe("LocationAssignmentService", () => {
       quantity: 7,
     });
 
-    await locationAssignmentService.addLocation("office-1", ["office-1:A1"], "office-1:loc-2");
-    await locationAssignmentService.moveToLocation("office-1", ["office-1:A1"], "office-1:loc-3");
-    await locationAssignmentService.removeLocation("office-1", ["office-1:A1"], "office-1:loc-1");
+    await locationAssignmentService.setLocation("office-1", ["office-1:A1"], "office-1:loc-3");
+    await locationAssignmentService.clearLocation("office-1", ["office-1:A1"]);
+    await locationAssignmentService.normalizeToSingleLocation("office-1");
 
     const entries = await repository.getCountEntries(session.id);
     const stillThere = entries.find((e) => e.id === entry.id);
     expect(stillThere).toEqual(entry);
     expect(stillThere?.quantity).toBe(7);
     expect(stillThere?.locationId).toBe("office-1:loc-1");
-  });
-
-  it("selecteer alle gefilterde artikels (select all) → 'Locatie toevoegen' past alle drie tegelijk aan", async () => {
-    const allArticleIds = ["office-1:A1", "office-1:A2", "office-1:A3"];
-    await locationAssignmentService.addLocation("office-1", allArticleIds, "office-1:loc-1");
-
-    const assignments = await repository.getArticleLocationAssignments("office-1");
-    const active = assignments.filter((a) => a.locationId === "office-1:loc-1" && a.active);
-    expect(active.map((a) => a.articleId).sort()).toEqual(allArticleIds.sort());
   });
 });

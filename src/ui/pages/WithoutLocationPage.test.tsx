@@ -113,7 +113,7 @@ describe("WithoutLocationPage (v0.2.1 correctieronde §2)", () => {
     const row = (await screen.findByText("Alfa artikel")).closest(".article-row") as HTMLElement;
     await user.click(within(row).getByRole("button", { name: "+ Locatie" }));
     await user.selectOptions(within(row).getByRole("combobox"), "office-1:loc-1");
-    await user.click(within(row).getByRole("button", { name: "Toevoegen" }));
+    await user.click(within(row).getByRole("button", { name: "Instellen" }));
 
     await waitFor(() => {
       expect(screen.queryByText("Alfa artikel")).not.toBeInTheDocument();
